@@ -754,6 +754,8 @@ class Vulkan:public RenderAPI {
         uint64_t _update_id;
         uint64_t _last_frame;
 
+        Buffer _image_buffer;
+
         void create_image(VkDevice device, VkPhysicalDevice physical_device,
                           uint32_t width, uint32_t height, RealTexFormat format);
 

@@ -2257,7 +2257,6 @@ void Vulkan::Synchronization::submit_command_buffers(VkQueue queue,
         .pSignalSemaphores = signal_semaphores.empty() ? nullptr : signal_semaphores.data(),
     };
 
-    //FIXME: This can wait on a semaphore that cannot be signaled, and hang the program
     VkResult result = vkQueueSubmit(queue, 1, &submitInfo, fence);
     if(result != VK_SUCCESS) {
         PLOGF << "Vulkan: Failed to submit buffers to queue";
@@ -2506,17 +2505,127 @@ void Vulkan::TexturePrim::create_image_view() {
     }
 }
 
+static const std::unordered_map<VkFormat, uint32_t> FORMAT_SIZES = {
+    // 8-bit (1 byte)
+    {VK_FORMAT_R8_UNORM, 1},
+    {VK_FORMAT_R8_SNORM, 1},
+    {VK_FORMAT_R8_UINT, 1},
+    {VK_FORMAT_R8_SINT, 1},
+    {VK_FORMAT_R8_SRGB, 1},
+
+    // 16-bit (2 bytes)
+    {VK_FORMAT_R4G4_UNORM_PACK8, 1},
+    {VK_FORMAT_R8G8_UNORM, 2},
+    {VK_FORMAT_R8G8_SNORM, 2},
+    {VK_FORMAT_R8G8_UINT, 2},
+    {VK_FORMAT_R8G8_SINT, 2},
+    {VK_FORMAT_R16_UNORM, 2},
+    {VK_FORMAT_R16_SNORM, 2},
+    {VK_FORMAT_R16_UINT, 2},
+    {VK_FORMAT_R16_SINT, 2},
+    {VK_FORMAT_R16_SFLOAT, 2},
+    {VK_FORMAT_R5G6B5_UNORM_PACK16, 2},
+    {VK_FORMAT_R5G5B5A1_UNORM_PACK16, 2},
+    {VK_FORMAT_B5G6R5_UNORM_PACK16, 2},
+    {VK_FORMAT_B5G5R5A1_UNORM_PACK16, 2},
+    {VK_FORMAT_R4G4B4A4_UNORM_PACK16, 2},
+    {VK_FORMAT_B4G4R4A4_UNORM_PACK16, 2},
+
+    // 24-bit (3 bytes)
+    {VK_FORMAT_R8G8B8_UNORM, 3},
+    {VK_FORMAT_R8G8B8_SNORM, 3},
+    {VK_FORMAT_R8G8B8_UINT, 3},
+    {VK_FORMAT_R8G8B8_SINT, 3},
+    {VK_FORMAT_R8G8B8_SRGB, 3},
+    {VK_FORMAT_B8G8R8_UNORM, 3},
+    {VK_FORMAT_B8G8R8_SNORM, 3},
+    {VK_FORMAT_B8G8R8_UINT, 3},
+    {VK_FORMAT_B8G8R8_SINT, 3},
+    {VK_FORMAT_B8G8R8_SRGB, 3},
+
+    // 32-bit (4 bytes)
+    {VK_FORMAT_R8G8B8A8_UNORM, 4},
+    {VK_FORMAT_R8G8B8A8_SNORM, 4},
+    {VK_FORMAT_R8G8B8A8_UINT, 4},
+    {VK_FORMAT_R8G8B8A8_SINT, 4},
+    {VK_FORMAT_R8G8B8A8_SRGB, 4},
+    {VK_FORMAT_B8G8R8A8_UNORM, 4},
+    {VK_FORMAT_B8G8R8A8_SNORM, 4},
+    {VK_FORMAT_B8G8R8A8_UINT, 4},
+    {VK_FORMAT_B8G8R8A8_SINT, 4},
+    {VK_FORMAT_B8G8R8A8_SRGB, 4},
+    {VK_FORMAT_A8B8G8R8_UNORM_PACK32, 4},
+    {VK_FORMAT_A2R10G10B10_UNORM_PACK32, 4},
+    {VK_FORMAT_A2B10G10R10_UNORM_PACK32, 4},
+    {VK_FORMAT_R16G16_UNORM, 4},
+    {VK_FORMAT_R16G16_SFLOAT, 4},
+    {VK_FORMAT_R32_UINT, 4},
+    {VK_FORMAT_R32_SINT, 4},
+    {VK_FORMAT_R32_SFLOAT, 4},
+    {VK_FORMAT_B10G11R11_UFLOAT_PACK32, 4},
+
+    // 48-bit (6 bytes)
+    {VK_FORMAT_R16G16B16_UNORM, 6},
+    {VK_FORMAT_R16G16B16_SNORM, 6},
+    {VK_FORMAT_R16G16B16_UINT, 6},
+    {VK_FORMAT_R16G16B16_SINT, 6},
+    {VK_FORMAT_R16G16B16_SFLOAT, 6},
+
+    // 64-bit (8 bytes)
+    {VK_FORMAT_R16G16B16A16_UNORM, 8},
+    {VK_FORMAT_R16G16B16A16_SNORM, 8},
+    {VK_FORMAT_R16G16B16A16_UINT, 8},
+    {VK_FORMAT_R16G16B16A16_SINT, 8},
+    {VK_FORMAT_R16G16B16A16_SFLOAT, 8},
+    {VK_FORMAT_R32G32_UINT, 8},
+    {VK_FORMAT_R32G32_SINT, 8},
+    {VK_FORMAT_R32G32_SFLOAT, 8},
+    {VK_FORMAT_R64_UINT, 8},
+    {VK_FORMAT_R64_SINT, 8},
+    {VK_FORMAT_R64_SFLOAT, 8},
+
+    // 96-bit (12 bytes)
+    {VK_FORMAT_R32G32B32_UINT, 12},
+    {VK_FORMAT_R32G32B32_SINT, 12},
+    {VK_FORMAT_R32G32B32_SFLOAT, 12},
+
+    // 128-bit (16 bytes)
+    {VK_FORMAT_R32G32B32A32_UINT, 16},
+    {VK_FORMAT_R32G32B32A32_SINT, 16},
+    {VK_FORMAT_R32G32B32A32_SFLOAT, 16},
+    {VK_FORMAT_R64G64_UINT, 16},
+    {VK_FORMAT_R64G64_SINT, 16},
+    {VK_FORMAT_R64G64_SFLOAT, 16},
+
+    // Depth/stencil
+    {VK_FORMAT_D16_UNORM, 2},
+    {VK_FORMAT_X8_D24_UNORM_PACK32, 4},
+    {VK_FORMAT_D32_SFLOAT, 4},
+    {VK_FORMAT_S8_UINT, 1},
+    {VK_FORMAT_D16_UNORM_S8_UINT, 3},
+    {VK_FORMAT_D24_UNORM_S8_UINT, 4},
+    {VK_FORMAT_D32_SFLOAT_S8_UINT, 5},
+};
+
 void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
                                       const void* data,
-                                      VkDeviceSize size,
+                                      VkDeviceSize resource_size,
                                       VkDeviceSize offset) {
-    if(!data || size == 0)return;
+    if(!data || resource_size == 0)return;
 
-    Buffer staging;
+    auto format_size_it = FORMAT_SIZES.find(_format);
+    
+    VkDeviceSize image_size = 0;
+    if(format_size_it != FORMAT_SIZES.end()) {
+        image_size = format_size_it->second * _width * _height;
+    }
 
-    staging = staging.create_staging_buffer(_device, _physical_device, size);
+    if(_image_buffer._buffer == VK_NULL_HANDLE || _image_buffer._size < image_size) {
+        if(_image_buffer._buffer != VK_NULL_HANDLE)_image_buffer.clean();
+        _image_buffer = _image_buffer.create_staging_buffer(_device, _physical_device, image_size);
+    }
 
-    staging.upload_data(data, size);
+    _image_buffer.upload_data(data, resource_size);
 
     VkBufferImageCopy region{
         .bufferOffset = 0,
@@ -2532,10 +2641,10 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
         .imageExtent = {_width, _height, 1},
     }; 
 
-    vkCmdCopyBufferToImage(buffer, staging._buffer, _image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    vkCmdCopyBufferToImage(buffer, _image_buffer._buffer, _image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
     VkImageMemoryBarrier2 barrier {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
         .pNext = nullptr,
         .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
         .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
