@@ -56,13 +56,13 @@ class Vulkan:public RenderAPI {
 
         Instance(bool validation):
             _validation(validation),
-            _instance(nullptr),
-            debug_messenger(nullptr)
+            _instance(VK_NULL_HANDLE),
+            debug_messenger(VK_NULL_HANDLE)
         {};
         Instance(std::vector<const char*> reqext, bool validation = false):
             _validation(validation),
-            _instance(nullptr),
-            debug_messenger(nullptr)
+            _instance(VK_NULL_HANDLE),
+            debug_messenger(VK_NULL_HANDLE)
         {
             create_instance(reqext);
         }
@@ -177,7 +177,7 @@ class Vulkan:public RenderAPI {
             _presentQ(nullptr),
             _computeQ(nullptr),
             _transferQ(nullptr),
-            _swapchain(nullptr),
+            _swapchain(VK_NULL_HANDLE),
             _image_format(VK_FORMAT_UNDEFINED),
             _extent({0, 0})
         {}
@@ -445,7 +445,7 @@ class Vulkan:public RenderAPI {
         CommandPool():
             _device(nullptr),
             _allocated_buffers(),
-            _command_pool(nullptr)
+            _command_pool(VK_NULL_HANDLE)
         {}
 
         CommandPool(VkDevice device, uint32_t queue_family_index,
@@ -545,9 +545,9 @@ class Vulkan:public RenderAPI {
         void clean();
 
         Buffer():
-            _device(nullptr),
-            _buffer(nullptr),
-            _memory(nullptr),
+            _device(VK_NULL_HANDLE),
+            _buffer(VK_NULL_HANDLE),
+            _memory(VK_NULL_HANDLE),
             _size(0),
             _mapped_memory(nullptr)
         {}
@@ -559,7 +559,7 @@ class Vulkan:public RenderAPI {
             _usage(usage),
             _memory_properties(memory_properties),
             _mapped_memory(nullptr),
-            _buffer(nullptr)
+            _buffer(VK_NULL_HANDLE)
         {
             create_buffer(device, physical_device, size, usage, memory_properties);
         }
@@ -578,11 +578,11 @@ class Vulkan:public RenderAPI {
             _current_uniform_offsets(std::move(other._current_uniform_offsets)),
             _current_uniform_buffer(other._current_uniform_buffer)
         {
-            other._device = nullptr;
-            other._physical_device = nullptr;
-            other._buffer = nullptr;
-            other._memory = nullptr;
-            other._mapped_memory = nullptr;
+            other._device = VK_NULL_HANDLE;
+            other._physical_device = VK_NULL_HANDLE;
+            other._buffer = VK_NULL_HANDLE;
+            other._memory = VK_NULL_HANDLE;
+            other._mapped_memory = VK_NULL_HANDLE;
         }
 
         Buffer& operator=(Buffer&& other) {
@@ -600,10 +600,10 @@ class Vulkan:public RenderAPI {
                 _current_uniform_offsets = std::move(other._current_uniform_offsets);
                 _current_uniform_buffer = other._current_uniform_buffer;
 
-                other._device = nullptr;
-                other._physical_device = nullptr;
-                other._buffer = nullptr;
-                other._memory = nullptr;
+                other._device = VK_NULL_HANDLE;
+                other._physical_device = VK_NULL_HANDLE;
+                other._buffer = VK_NULL_HANDLE;
+                other._memory = VK_NULL_HANDLE;
                 other._mapped_memory = nullptr;
             }
 
@@ -639,13 +639,13 @@ class Vulkan:public RenderAPI {
 
         RenderPass():
             _device(nullptr),
-            _render_pass(nullptr)
+            _render_pass(VK_NULL_HANDLE)
         {}
 
         RenderPass(VkDevice device, VkFormat color_format, VkFormat depth_format,
                    VkSampleCountFlagBits msaa_samples = VK_SAMPLE_COUNT_1_BIT):
             _device(device),
-            _render_pass(nullptr),
+            _render_pass(VK_NULL_HANDLE),
             _color_format(color_format),
             _depth_format(depth_format)
         {

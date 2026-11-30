@@ -2761,8 +2761,6 @@ void Vulkan::init_vulkan(std::vector<const char*>& required_extensions, SDL_Wind
         terminate_engine();
     }
 
-    VkFormat color_formats[] = {};
-
     _render_pass = new RenderPass(_device->_device,
                                   _device->choose_surface_format(
                                         _device->_swapchain_support.formats).format,
@@ -4142,7 +4140,7 @@ void Vulkan::reflect_shader(ShaderBinary& shader_code, VkShaderStageFlagBits sta
                     .binding = binding->binding,
                     .descriptorType = type,
                     .descriptorCount = binding->count,
-                    .stageFlags = stage,
+                    .stageFlags = (unsigned int)stage,
                     .pImmutableSamplers = nullptr,
                 });
 
