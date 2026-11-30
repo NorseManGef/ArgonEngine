@@ -423,10 +423,13 @@ class Vulkan:public RenderAPI {
 
         void copy_buffer(VkCommandBuffer buffer, VkBuffer src_buffer, VkBuffer dst_buffer,
                          VkDeviceSize size, VkDeviceSize src_offset = 0, VkDeviceSize dst_offset = 0);
-        static void pipeline_barrier(VkCommandBuffer buffer, VkDependencyFlags dep_flags = 0,
-                              const std::vector<VkMemoryBarrier2>& memory_barriers = {},
-                              const std::vector<VkBufferMemoryBarrier2>& buffer_barriers = {},
-                              const std::vector<VkImageMemoryBarrier2>& image_barriers = {});
+        static void pipeline_barrier(VkCommandBuffer buffer,
+                                     const std::vector<VkMemoryBarrier>& memory_barriers,
+                                     const std::vector<VkBufferMemoryBarrier>& buffer_barriers,
+                                     const std::vector<VkImageMemoryBarrier>& image_barriers, 
+                                     VkPipelineStageFlags srcStageMask,
+                                     VkPipelineStageFlags dstStageMask,
+                                     VkDependencyFlags dep_flags = 0);
         void push_constants(VkCommandBuffer buffer, VkPipelineLayout pipeline_layout,
                             VkShaderStageFlags stage_flags, uint32_t offset, uint32_t size, const void* data);
         void record_frame_commands(VkCommandBuffer buffer,

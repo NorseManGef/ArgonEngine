@@ -1310,23 +1310,20 @@ void Vulkan::CommandPool::copy_buffer(VkCommandBuffer buffer, VkBuffer src_buffe
 
     vkCmdCopyBuffer2(buffer, &copyInfo);
 }
-
-void Vulkan::CommandPool::pipeline_barrier(VkCommandBuffer buffer, VkDependencyFlags dep_flags,
-                                           const std::vector<VkMemoryBarrier2>& memory_barriers,
-                                           const std::vector<VkBufferMemoryBarrier2>& buffer_barriers,
-                                           const std::vector<VkImageMemoryBarrier2>& image_barriers) {
-    VkDependencyInfo depInfo{
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-        .pNext = nullptr,
-        .dependencyFlags = dep_flags,
-        .memoryBarrierCount = static_cast<uint32_t>(memory_barriers.size()),
-        .pMemoryBarriers = memory_barriers.data(),
-        .bufferMemoryBarrierCount = static_cast<uint32_t>(buffer_barriers.size()),
-        .pBufferMemoryBarriers = buffer_barriers.data(),
-        .imageMemoryBarrierCount = static_cast<uint32_t>(image_barriers.size()),
-        .pImageMemoryBarriers = image_barriers.data(),
-    };
-    vkCmdPipelineBarrier2(buffer, &depInfo);
+void Vulkan::CommandPool::pipeline_barrier(VkCommandBuffer buffer,
+                                           const std::vector<VkMemoryBarrier>& memory_barriers,
+                                           const std::vector<VkBufferMemoryBarrier>& buffer_barriers,
+                                           const std::vector<VkImageMemoryBarrier>& image_barriers, 
+                                           VkPipelineStageFlags srcStageMask,
+                                           VkPipelineStageFlags dstStageMask,
+                                           VkDependencyFlags dep_flags) {
+    vkCmdPipelineBarrier(buffer, srcStageMask, dstStageMask, dep_flags,
+                         static_cast<uint32_t>(memory_barriers.size()),
+                         memory_barriers.data(),
+                         static_cast<uint32_t>(buffer_barriers.size()),
+                         buffer_barriers.data(),
+                         static_cast<uint32_t>(image_barriers.size()),
+                         image_barriers.data());
 }
 
 void Vulkan::CommandPool::push_constants(VkCommandBuffer buffer, VkPipelineLayout pipeline_layout,
@@ -2643,12 +2640,10 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
 
     vkCmdCopyBufferToImage(buffer, _image_buffer._buffer, _image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-    VkImageMemoryBarrier2 barrier {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+    VkImageMemoryBarrier barrier {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .pNext = nullptr,
-        .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
         .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
         .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT,
         .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -2663,8 +2658,10 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
             .layerCount = 1,
         },
     };
-
-    CommandPool::pipeline_barrier(buffer, 0, {}, {}, {barrier});
+    
+    CommandPool::pipeline_barrier(buffer, {}, {}, {},
+                                  VK_PIPELINE_STAGE_TRANSFER_BIT, 
+                                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
 }
 
 void Vulkan::TexturePrim::create_sampler(VkPhysicalDevice physical_device) {
