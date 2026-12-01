@@ -1923,9 +1923,7 @@ void Vulkan::Buffer::resize_dynamic_buffer(Buffer* dynamic_buffer, VkDeviceSize 
 
     dynamic_buffer->clean();
     new_buffer._current_uniform_offsets = std::move(dynamic_buffer->_current_uniform_offsets);
-
     new_buffer._current_uniform_buffer = dynamic_buffer->_current_uniform_buffer;
-    new_buffer._current_uniform_offsets = std::move(dynamic_buffer->_current_uniform_offsets);
 
     *dynamic_buffer = std::move(new_buffer);
 }
@@ -3197,6 +3195,7 @@ void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert,
         for(int binding = 0; binding < current_shader->_reflected_sets[set].size(); ++binding) {
             switch(current_shader->_reflected_sets[set][binding]->descriptor_type) {
                 case SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
+                case SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
                 {
                     uint64_t key = uniform_binding_key(
                         current_shader->_reflected_sets[set][binding]->set, 
@@ -3214,6 +3213,7 @@ void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert,
                     break;
                 }
                 case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:
+                case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER:
                 {
                     uint64_t key = uniform_binding_key(
                         current_shader->_reflected_sets[set][binding]->set, 
@@ -3816,7 +3816,6 @@ void Vulkan::upload_uniform_data(Uniforms** all_uniforms, const SpvReflectTypeDe
     }
     bool found = false;
     for(int x = 0; x < size; ++x) {
-        found = false;
         switch(type) {
             case kUniformFloat:
                 found = upload_uniform_data_piece(all_uniforms[x]->f, binding->set, 
@@ -3882,7 +3881,7 @@ void Vulkan::upload_uniform_data(Uniforms** all_uniforms, const SpvReflectTypeDe
             default: 
                 PLOGE<<std::hex<<"Shader uniform: " << name << " uses unknown uniform type, or it was a uint: "
                      <<type<<std::dec<< "\n Currently, uints are unsupported";
-                found = true;
+                found = false;
                 break;
         }
         if(found)break;

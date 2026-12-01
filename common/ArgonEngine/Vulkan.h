@@ -953,7 +953,7 @@ class Vulkan:public RenderAPI {
         }
 
         VkDeviceSize block_offset = offset_it->second;
-
+        
         if(is_int) {
             using T = typename std::decay_t<decltype(it->second)>::value_type;
             
@@ -972,6 +972,7 @@ class Vulkan:public RenderAPI {
                                               _command_pool->_command_pool,
                                               _device->_graphicsQ,
                                               Buffer::create_dynamic_uniform_buffer);
+                return true;
             }
             if constexpr (std::is_same_v<T, Vector2f>) {
                 std::vector<Vector2i> converted_data;
@@ -987,6 +988,7 @@ class Vulkan:public RenderAPI {
                                               _command_pool->_command_pool,
                                               _device->_graphicsQ,
                                               Buffer::create_dynamic_uniform_buffer);
+                return true;
             }
             if constexpr (std::is_same_v<T, Vector3f>) {
                 std::vector<Vector3i> converted_data;
@@ -1002,6 +1004,7 @@ class Vulkan:public RenderAPI {
                                               _command_pool->_command_pool,
                                               _device->_graphicsQ,
                                               Buffer::create_dynamic_uniform_buffer);
+                return true;
             }
             if constexpr (std::is_same_v<T, Vector4f>) {
                 std::vector<Vector4i> converted_data;
@@ -1017,6 +1020,7 @@ class Vulkan:public RenderAPI {
                                               _command_pool->_command_pool,
                                               _device->_graphicsQ,
                                               Buffer::create_dynamic_uniform_buffer);
+                return true;
             }
 
         } else {
@@ -1025,6 +1029,7 @@ class Vulkan:public RenderAPI {
                                           _command_pool->_command_pool,
                                           _device->_graphicsQ,
                                           Buffer::create_dynamic_uniform_buffer);
+                return true;
         }
         return true;
     }
