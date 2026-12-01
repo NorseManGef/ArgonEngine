@@ -218,6 +218,7 @@ class Vulkan:public RenderAPI {
 
         VkExtent2D _extent;
         VkDevice _device; // SHOULD ALWAYS BE THE DEVICE IN USE
+        VkPhysicalDevice _physical_device;
 
         bool operator==(const Required_Pipeline_State& b)const{
             return
@@ -243,7 +244,8 @@ class Vulkan:public RenderAPI {
             _extent.width == b._extent.width &&
             _extent.height == b._extent.height &&
 
-            _device == b._device;
+            _device == b._device &&
+            _physical_device == b._physical_device;
         }
 
     };
@@ -285,6 +287,7 @@ class Vulkan:public RenderAPI {
             hash_combine(std::hash<uint32_t>{}(s._extent.height));
 
             hash_combine(std::hash<VkDevice>{}(s._device));
+            hash_combine(std::hash<VkPhysicalDevice>{}(s._physical_device));
 
             return seed;
         }
@@ -308,6 +311,7 @@ class Vulkan:public RenderAPI {
 
     struct Pipeline {
         VkDevice _device;
+        VkPhysicalDevice _physical_device;
         VkPipeline _pipeline;
         VkViewport _viewport{};
         VkRect2D _scissor{};
@@ -743,11 +747,11 @@ class Vulkan:public RenderAPI {
         VkDevice _device = VK_NULL_HANDLE;
         VkPhysicalDevice _physical_device = VK_NULL_HANDLE;
 
-        VkImage _image;
-        VkDeviceMemory _memory;
-        VkImageView _view;
+        VkImage _image = VK_NULL_HANDLE;
+        VkDeviceMemory _memory = VK_NULL_HANDLE;
+        VkImageView _view = VK_NULL_HANDLE;
 
-        VkSampler _sampler;
+        VkSampler _sampler = VK_NULL_HANDLE;
 
         VkFormat _format;
         uint32_t _width, _height = 0;

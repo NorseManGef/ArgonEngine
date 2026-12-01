@@ -1,6 +1,7 @@
 #include "Vulkan.h"
 #include <cctype>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <ranges>
 #include <algorithm>
@@ -621,6 +622,7 @@ void Vulkan::Pipeline::create_graphics_pipeline(Required_Pipeline_State state) {
 
     _current_render_pass = state._current_render_pass;
     _device = state._device;
+    _physical_device = state._physical_device;
 
     create_graphics_pipeline();
 }
@@ -717,8 +719,8 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader, VkBuffer uniform_bu
             case 3: return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
             case 4: return VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
             case 5: return VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
-            case 6: return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            case 7: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            case 6: return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+            case 7: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
             case 8: return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
             case 9: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
             case 10: return VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
@@ -729,13 +731,27 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader, VkBuffer uniform_bu
         }
     };
 
+    std::deque<std::vector<VkDescriptorImageInfo>> imageInfos;
+    std::deque<VkDescriptorBufferInfo> bufferInfos;
+
     for(int i = 0; i < shader._reflected_sets.size(); ++i) {
         for(int x = 0; x < shader._reflected_sets[i].size(); ++x) {
             VkDescriptorType type = type_translate(shader._reflected_sets[i][x]->descriptor_type);
 
-            std::vector<VkDescriptorImageInfo> imageInfo;
-            VkBufferView* texel_buffer_view = nullptr;
-            VkDescriptorBufferInfo* bufferInfo = nullptr;
+            uint32_t desc_count = 0;
+
+            VkWriteDescriptorSet write = {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = shader.desc_sets[i],
+                .dstBinding = shader._reflected_sets[i][x]->binding,
+                .dstArrayElement = 0,
+                .descriptorCount = 0,
+                .descriptorType = type,
+                .pImageInfo = nullptr,
+                .pBufferInfo = nullptr,
+                .pTexelBufferView = nullptr,
+            };
 
             switch(type) {
                 case VK_DESCRIPTOR_TYPE_SAMPLER:
@@ -750,16 +766,32 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader, VkBuffer uniform_bu
                     auto tex_it= shader.texture_bindings.find(key);
                     if(tex_it == shader.texture_bindings.end() || tex_it->second.empty()) {
                         PLOGF << "Missing texture binding:" << shader._reflected_sets[i][x]->name;
-                        terminate_engine();
+                        continue;
                     }
 
+                    imageInfos.emplace_back();
+                    auto& info = imageInfos.back();
+
+
                     for(auto tex : tex_it->second) {
-                        imageInfo.push_back({
-                            .sampler = tex->_sampler, // CRASH HERE
+                        if(type != VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE && tex->_sampler == VK_NULL_HANDLE) {
+                            tex->create_sampler(_physical_device);
+                        }
+                        info.push_back({
+                            .sampler = type == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE ? VK_NULL_HANDLE : tex->_sampler,
                             .imageView = tex->_view,
                             .imageLayout = tex->_layout,
                         });
                     }
+                    if(shader._reflected_sets[i][x]->count != info.size()) {
+                        PLOGW << "Vulkan: Supplied texture count does not match descriptor count" <<
+                                 " Textures Supplied: " << info.size() <<
+                                 " Descriptor count: " << shader._reflected_sets[i][x]->count;
+                    }
+
+                    write.pImageInfo = info.data();
+
+                    desc_count = std::min(static_cast<uint32_t>(info.size()), shader._reflected_sets[i][x]->count);
                     break;
                 }
                 case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:
@@ -768,35 +800,30 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader, VkBuffer uniform_bu
                     break;
                 case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
                 case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:
-                    bufferInfo = new VkDescriptorBufferInfo{
+                    bufferInfos.push_back({
                         .buffer = storage_buffer,
                         .offset = shader._reflected_sets[i][x]->block.offset,
                         .range = shader._reflected_sets[i][x]->block.size,
-                    };
+                    });
+                    desc_count = 1;
+
+                    write.pBufferInfo = &bufferInfos.back();
                     break;
                 case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
                 case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
-                    bufferInfo = new VkDescriptorBufferInfo{
+                    bufferInfos.push_back({
                         .buffer = uniform_buffer,
                         .offset = shader._reflected_sets[i][x]->block.offset,
                         .range = shader._reflected_sets[i][x]->block.size,
-                    }; 
+                    }); 
+                    desc_count = 1;
+
+                    write.pBufferInfo = &bufferInfos.back();
                     break;
                 default: break; // Do nothing
             };
-
-            descriptor_writes.push_back({
-                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                .pNext = nullptr,
-                .dstSet = shader.desc_sets[i],
-                .dstBinding = shader._reflected_sets[i][x]->binding,
-                .dstArrayElement = 0,
-                .descriptorCount = shader._reflected_sets[i][x]->count,
-                .descriptorType = type,
-                .pImageInfo = imageInfo.data(),
-                .pBufferInfo = bufferInfo,
-                .pTexelBufferView = texel_buffer_view,
-            });
+            write.descriptorCount = desc_count;
+            descriptor_writes.push_back(write);
         }
     }
 
@@ -2624,6 +2651,29 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
 
     _image_buffer.upload_data(data, resource_size);
 
+    VkImageMemoryBarrier barrier1 {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .pNext = nullptr,
+        .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT,
+        .oldLayout = _layout,
+        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .srcQueueFamilyIndex = 0,
+        .dstQueueFamilyIndex = 0,
+        .image = _image,
+        .subresourceRange = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .baseMipLevel = 0,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+    };
+    
+    CommandPool::pipeline_barrier(buffer, {}, {}, {barrier1},
+                                  VK_PIPELINE_STAGE_TRANSFER_BIT, 
+                                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+
     VkBufferImageCopy region{
         .bufferOffset = 0,
         .bufferRowLength = 0,
@@ -2640,7 +2690,7 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
 
     vkCmdCopyBufferToImage(buffer, _image_buffer._buffer, _image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-    VkImageMemoryBarrier barrier {
+    VkImageMemoryBarrier barrier2 {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .pNext = nullptr,
         .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
@@ -2659,9 +2709,11 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
         },
     };
     
-    CommandPool::pipeline_barrier(buffer, {}, {}, {},
+    CommandPool::pipeline_barrier(buffer, {}, {}, {barrier2},
                                   VK_PIPELINE_STAGE_TRANSFER_BIT, 
                                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+
+    _layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
 void Vulkan::TexturePrim::create_sampler(VkPhysicalDevice physical_device) {
@@ -2669,6 +2721,7 @@ void Vulkan::TexturePrim::create_sampler(VkPhysicalDevice physical_device) {
     vkGetPhysicalDeviceProperties(physical_device, &props);
 
     VkSamplerCreateInfo samplerInfo{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = VK_FILTER_LINEAR,
         .minFilter = VK_FILTER_LINEAR,
         .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
@@ -2676,7 +2729,7 @@ void Vulkan::TexturePrim::create_sampler(VkPhysicalDevice physical_device) {
         .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
         .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
         .mipLodBias = 0.0f,
-        .anisotropyEnable = VK_TRUE,
+        .anisotropyEnable = VK_FALSE,
         .maxAnisotropy = props.limits.maxSamplerAnisotropy,
         .minLod = 0.0f,
         .maxLod = 0.0f
@@ -2693,6 +2746,10 @@ void Vulkan::TexturePrim::create_sampler(VkPhysicalDevice physical_device) {
 
 void Vulkan::TexturePrim::clean() {
     if(_device!=VK_NULL_HANDLE) {
+        if(_view != VK_NULL_HANDLE) {
+            vkDestroyImageView(_device, _view, nullptr);
+            _view = VK_NULL_HANDLE;
+        }
         if(_image != VK_NULL_HANDLE) {
             vkDestroyImage(_device, _image, nullptr);
             _image = VK_NULL_HANDLE;
@@ -2701,19 +2758,12 @@ void Vulkan::TexturePrim::clean() {
             vkFreeMemory(_device, _memory, nullptr);
             _memory = VK_NULL_HANDLE;
         }
-        if(_view != VK_NULL_HANDLE) {
-            vkDestroyImageView(_device, _view, nullptr);
-            _view = VK_NULL_HANDLE;
-        }
         if(_sampler != VK_NULL_HANDLE) {
             vkDestroySampler(_device, _sampler, nullptr);
             _sampler = VK_NULL_HANDLE;
         }
         _format = VK_FORMAT_UNDEFINED;
         _layout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-        vkDestroyDevice(_device, nullptr);
-        _device = VK_NULL_HANDLE;
     }
 }
 
@@ -2739,6 +2789,7 @@ void Vulkan::init_vulkan(std::vector<const char*>& required_extensions, SDL_Wind
     _device = new Device(_instance->_instance, surface, width, height);
 
     state._device = _device->_device;
+    state._physical_device = _device->_physical_device;
 
     VkFormat depth_formats[] = {VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT};
     VkFormat chosen_depth_format;
