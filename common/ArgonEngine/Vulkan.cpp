@@ -1959,6 +1959,10 @@ void Vulkan::Buffer::clean() {
         unmap();
         
         if(_buffer != VK_NULL_HANDLE) {
+            if(_buffer_fence != VK_NULL_HANDLE) {
+                PLOGV << "Waiting for fence before destroying buffer";
+                vkWaitForFences(_device, 1, &_buffer_fence, VK_TRUE, FENCE_TIMEOUT_10_FPS);
+            }
             vkDestroyBuffer(_device, _buffer, nullptr);
             _buffer = VK_NULL_HANDLE;
         }
@@ -2632,7 +2636,8 @@ static const std::unordered_map<VkFormat, uint32_t> FORMAT_SIZES = {
 void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
                                       const void* data,
                                       VkDeviceSize resource_size,
-                                      VkDeviceSize offset) {
+                                      VkDeviceSize offset,
+                                      VkFence fence) {
     if(!data || resource_size == 0)return;
 
     auto format_size_it = FORMAT_SIZES.find(_format);
@@ -2643,7 +2648,10 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
     }
 
     if(_image_buffer._buffer == VK_NULL_HANDLE || _image_buffer._size < image_size) {
-        if(_image_buffer._buffer != VK_NULL_HANDLE)_image_buffer.clean();
+        if(_image_buffer._buffer != VK_NULL_HANDLE) {
+            _image_buffer._buffer_fence = fence;
+            _image_buffer.clean();
+        }
         _image_buffer = _image_buffer.create_staging_buffer(_device, _physical_device, image_size);
     }
 
@@ -3360,6 +3368,7 @@ void Vulkan::set_uniforms(Uniforms** all_uniforms, int size) {
     auto& buffer = uniform_buffers[_current_frame];
 
     buffer._current_uniform_offsets.clear();
+    buffer._buffer_fence = _sync->_frame_sync_objects[_current_frame].in_flight_fence;
 
     if(!current_shader->reflection_initialized) {
         PLOGE << "Vulkan: Shader reflection not initialized";
@@ -3374,8 +3383,11 @@ void Vulkan::set_uniforms(Uniforms** all_uniforms, int size) {
                set[i]->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
                 bool has_value = false;
                 for(int x = 0; x < size; ++x) {
-                    //auto it2 = all_uniforms[x]->textures.find(set[i]->name);
-                    auto it2 = all_uniforms[x]->textures.find("texture");
+                    for(auto temp_it : all_uniforms[x]->textures) {
+                        PLOGI << temp_it.first;
+                    }
+                    auto it2 = all_uniforms[x]->textures.find(set[i]->name);
+                    //auto it2 = all_uniforms[x]->textures.find("texture");
                     if(it2 != all_uniforms[x]->textures.end()) {
                         has_value = true;
                         for(int s = 0; s < std::min(set[i]->count,
@@ -4288,6 +4300,7 @@ void Vulkan::cache_texture(VirtualResource tex) {
         p->_last_frame = 0;
         bool realloc = p->_width!=image->get_width()||p->_height!=image->get_height();
         if(realloc) {
+            PLOGI << "Creating image in TexturePrim: " << &p;
             p->create_image(_device->_device, _device->_physical_device,
                        image->get_width(), image->get_height(), format);
         }
@@ -4297,8 +4310,9 @@ void Vulkan::cache_texture(VirtualResource tex) {
                 p->_device = _device->_device;
                 p->_physical_device = _device->_physical_device;
             }
+            PLOGI << "Uploading image data in TexturePrim: " << &p;
             p->upload_data(_cmd_buffers[_current_frame], image->get_image_data(),
-                          tex.size(), 0);
+                          tex.size(), 0, _sync->_frame_sync_objects[_current_frame].in_flight_fence);
             p->_update_id = image->update_id();
         }
     } else {

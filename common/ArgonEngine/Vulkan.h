@@ -27,6 +27,7 @@
 #ifdef USE_VULKAN
 #define MAX_FRAMES_IN_FLIGHT 2
 #define DEFAULT_BUFFER_SIZE 1024
+#define FENCE_TIMEOUT_10_FPS 100'000'000
 namespace Argon {
 class Vulkan:public RenderAPI {
     struct Instance {
@@ -482,6 +483,8 @@ class Vulkan:public RenderAPI {
         void* _mapped_memory;
         bool _is_coherent;
 
+        VkFence _buffer_fence = VK_NULL_HANDLE;
+
         void create_buffer(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize size,
                            VkBufferUsageFlags usage, VkMemoryPropertyFlags memory_properties);
 
@@ -771,7 +774,8 @@ class Vulkan:public RenderAPI {
         void upload_data(VkCommandBuffer buffer,
                          const void* data,
                          VkDeviceSize size,
-                         VkDeviceSize offset);
+                         VkDeviceSize offset,
+                         VkFence fence);
 
         void create_sampler(VkPhysicalDevice physical_device);
 
@@ -1040,8 +1044,8 @@ class Vulkan:public RenderAPI {
                                           uint32_t block_size, uint32_t offset, StringIntern name,
                                           bool is_int = false) {
         bool wait = _sync->wait_for_frame(
-            (_current_frame + MAX_FRAMES_IN_FLIGHT - 1) % MAX_FRAMES_IN_FLIGHT,
-            100'000'000 // 10 FPS
+            _current_frame,
+            FENCE_TIMEOUT_10_FPS
         );
 
         if(!wait){
