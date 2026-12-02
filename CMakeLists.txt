@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(argonengine)
 
 find_package(OpenGL REQUIRED)
+find_package(Vulkan REQUIRED)
 
 set(GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 file(MAKE_DIRECTORY ${GENERATED_DIR})
@@ -945,6 +946,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(WIN32)
 set(LIB_OS ${LIB_WINDOWS})
+message("Linking vulkan: ${Vulkan_LIBRARY}")
+set(LIB_VULKAN ${Vulkan_LIBRARY})
+message("vulkan set to: ${LIB_VULKAN}")
 endif(WIN32)
 
 if(UNIX AND NOT APPLE)
