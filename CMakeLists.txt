@@ -2,9 +2,14 @@ cmake_minimum_required(VERSION 3.20)
 project(argonengine)
 
 find_package(OpenGL REQUIRED)
-find_package(PkgConfig REQUIRED)
+if(UNIX AND NOT APPLE)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(VULKAN REQUIRED IMPORTED_TARGET vulkan)
+endif(UNIX AND NOT APPLE)
 
-pkg_check_modules(VULKAN REQUIRED IMPORTED_TARGET vulkan)
+if(WIN32)
+    find_package(vulkan REQUIRED)
+endif(WIN32)
 
 set(GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 file(MAKE_DIRECTORY ${GENERATED_DIR})
@@ -948,10 +953,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(WIN32)
 set(LIB_OS ${LIB_WINDOWS})
+set(LIB_VULKAN ${Vulkan_LIBRARY})
 endif(WIN32)
 
 if(UNIX AND NOT APPLE)
 set(LIB_OS ${LIB_LINUX})
+set(LIB_VULKAN PkgConfig::VULKAN)
 endif(UNIX AND NOT APPLE)
 
 if(APPLE)
@@ -998,7 +1005,7 @@ target_link_libraries(argonapp
     PRIVATE
         ${OPENGL_LIBRARIES}
         ${LIB_OS}
-        PkgConfig::VULKAN
+        ${LIB_VULKAN}
 )
 
 set_property(TARGET argonapp PROPERTY CXX_STANDARD 20)
