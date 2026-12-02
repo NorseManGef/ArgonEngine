@@ -946,9 +946,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(WIN32)
 set(LIB_OS ${LIB_WINDOWS})
-message("Linking vulkan: ${Vulkan_LIBRARY}")
 set(LIB_VULKAN ${Vulkan_LIBRARY})
-message("vulkan set to: ${LIB_VULKAN}")
 endif(WIN32)
 
 if(UNIX AND NOT APPLE)
