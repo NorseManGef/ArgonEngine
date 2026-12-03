@@ -45,7 +45,7 @@ void main()
 }
 #endif
 #ifdef FRAGMENT_SHADER
-uniform mediump sampler2D texture;
+uniform mediump sampler2D textureSampler;
 void main()
 {
 #ifndef DEPTH_ONLY
@@ -54,9 +54,9 @@ void main()
     float antialias = 1.*inverse_size;
     float cutoff = max(0.8,0.8);
 
-    float v =dot(texture2D(texture,texVarying),map_c);
-    float v2 =dot(texture2D(texture,texVarying+offset),map_c);
-    float v3 =dot(texture2D(texture,texVarying-offset),map_c);
+    float v =dot(texture2D(textureSampler,texVarying),map_c);
+    float v2 =dot(texture2D(textureSampler,texVarying+offset),map_c);
+    float v3 =dot(texture2D(textureSampler,texVarying-offset),map_c);
   float main =smoothstep(cutoff-antialias,cutoff+antialias,v);
   float red =smoothstep(cutoff-antialias,cutoff+antialias,v2);
   float blue =smoothstep(cutoff-antialias,cutoff+antialias,v3);

@@ -17,7 +17,7 @@ namespace Argon
 //! bill-boards, or 2D elements.
 struct Sprite : public Renderable
 {
-    VirtualResource & texture = uniform.get_texture("texture");
+    VirtualResource & texture = uniform.get_texture("textureSampler");
     Sprite();
     Sprite(const Sprite &s):Sprite(){operator =(s);}
     Sprite& operator = (const Sprite & s){
@@ -41,7 +41,7 @@ struct InstancedSprites:public Node{
     };
 
     std::shared_ptr<Material> material = std::make_shared<Material>();
-    VirtualResource &texture = material->uniform.get_texture("texture");
+    VirtualResource &texture = material->uniform.get_texture("textureSampler");
     VirtualResource &shader = material->shader;
     std::vector<std::shared_ptr<Renderable>> renders;
     std::vector<std::shared_ptr<VertexArray>> arrays;

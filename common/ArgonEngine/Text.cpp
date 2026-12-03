@@ -262,7 +262,7 @@ void TTFFont::get_font_size_ratio(float &w_r, float & h_r){
 
         material=std::make_shared<Argon::Material>();
         material->shader=TEXT_SHADER;
-        uniform.get_texture("texture")=GlyphCache::get_cache().texture;
+        uniform.get_texture("textureSampler")=GlyphCache::get_cache().texture;
         material = material;
         cull_face=Argon::kCullNone;
         material->blend=Argon::kBlendAlpha;

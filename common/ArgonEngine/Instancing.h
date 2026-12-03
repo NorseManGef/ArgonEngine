@@ -11,7 +11,7 @@ struct InstancedLines:public Node{
     };
 
     std::shared_ptr<Material> material = std::make_shared<Material>();
-    VirtualResource &texture = material->uniform.get_texture("texture");
+    VirtualResource &texture = material->uniform.get_texture("textureSampler");
     std::vector<std::shared_ptr<Renderable>>renders;
     std::vector<std::shared_ptr<VertexArray>> arrays;
 

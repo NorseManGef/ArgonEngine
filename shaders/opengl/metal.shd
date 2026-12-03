@@ -41,7 +41,7 @@ void main()
 #endif
 #ifdef FRAGMENT_SHADER
 
-uniform sampler2D texture;
+uniform sampler2D textureSampler;
 
 void main()
 {
@@ -59,7 +59,7 @@ void main()
     vec3 att_accum = vec3(0.);
     vec3 c=calculate_lighting_blinn_phong(pos,n,view,ambient,vec3(1.),color.rgb, 100. );
 
-    c+=pow(texture2D(texture,(n2.xy)*0.3+0.5).xyz,vec3(4.))*0.25;
+    c+=pow(texture2D(textureSampler,(n2.xy)*0.3+0.5).xyz,vec3(4.))*0.25;
     gl_FragColor = vec4(c,1.);
 
     

@@ -29,7 +29,7 @@ void main()
 #ifdef FRAGMENT_SHADER
 vec3 angle;
 vec3 light = vec3(0.,1.,-4.);
-uniform mediump sampler2D texture;
+uniform mediump sampler2D textureSampler;
 
 vec3 repeat( vec3 p, vec3 c )
 {

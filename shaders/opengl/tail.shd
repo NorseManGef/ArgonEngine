@@ -10,7 +10,7 @@
 
 varying lowp vec4 colorVarying;
 varying mediump vec2 texVarying;
-uniform lowp sampler2D texture;
+uniform lowp sampler2D textureSampler;
 uniform lowp vec4 color;
 
 #ifdef VERTEX_SHADER
@@ -27,7 +27,7 @@ void main()
 #ifdef FRAGMENT_SHADER
 void main()
 {
-    gl_FragColor =texture2D(texture,texVarying);
+    gl_FragColor =texture2D(textureSampler,texVarying);
     gl_FragColor.a =0.5;
 }
 #endif

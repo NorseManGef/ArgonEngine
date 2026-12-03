@@ -18,11 +18,11 @@ void main()
 }
 #endif
 #ifdef FRAGMENT_SHADER
-uniform mediump sampler2D texture;
+uniform mediump sampler2D textureSampler;
 void main()
 {
 #ifndef DEPTH_ONLY
-  gl_FragColor = color_v*texture2D(texture,texVarying);
+  gl_FragColor = color_v*texture2D(textureSampler,texVarying);
 #endif
 
   
