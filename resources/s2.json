@@ -64,7 +64,7 @@
         "material": {
             "shader": "shader://sprite-shader.shd"
         },
-        "texture":"resource://test.png",
+        "textureSampler":"resource://test.png",
         "vertex_array":{
             "attributes":{
                 "position":2,
