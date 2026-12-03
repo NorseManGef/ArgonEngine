@@ -22,11 +22,6 @@ layout(set = 0, binding = 1, std140) uniform Lighting
     vec2 viewport;
 } lighting;
 
-layout(set = 0, binding = 2) uniform sampler2D ssao_depth;
-layout(set = 0, binding = 3) uniform sampler2D ssao_color;
-layout(set = 0, binding = 4) uniform sampler2D noise_texture;
-
-
 vec4 fresnel(vec4 x){
     float kf = 1.12;
     float ikf = 1.-kf;

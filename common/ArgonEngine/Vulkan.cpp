@@ -3387,7 +3387,6 @@ void Vulkan::set_uniforms(Uniforms** all_uniforms, int size) {
                         PLOGI << temp_it.first;
                     }
                     auto it2 = all_uniforms[x]->textures.find(set[i]->name);
-                    //auto it2 = all_uniforms[x]->textures.find("texture");
                     if(it2 != all_uniforms[x]->textures.end()) {
                         has_value = true;
                         for(int s = 0; s < std::min(set[i]->count,
