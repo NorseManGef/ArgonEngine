@@ -20,7 +20,7 @@ struct TeapotTest : public Argon::Node {
         teapot.create_objects();
         lamp = teapot.spawned_nodes["Lamp"];
         std::shared_ptr<Argon::Material> m =teapot.get_material(teapot.get_object_data("teapot").materials[0]);
-        m->uniform.get_texture("texture")="resource://metal.png";
+        m->uniform.get_texture("textureSampler")="resource://metal.png";
         m->shader="shader://metal.shd";
         m->color.set(0.2,0.2,0.2,1.);
 
