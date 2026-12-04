@@ -193,6 +193,16 @@ namespace Argon {
                 Renderable* current = *it;
                 if((current->get_layer()&kRenderLayerMask)==0&&!current->is_transparent()) {
                     ShaderData& cs = get_shader_data(current->material->shader);
+
+                    for(auto i : current->uniform.textures) {
+                        std::cout << "Uniform texture: ";
+                        std::cout << i.first << " size: " << i.second.size() << std::endl;
+                    }
+                    for(auto i : current->material->uniform.textures) {
+                        std::cout << "Uniform material texture: ";
+                        std::cout << i.first << " size: " << i.second.size() << std::endl;
+                    }
+
                     Uniforms* unif[]={&(current->uniform),&(current->material->uniform),&renderer_uniforms};
 
                     api.set_shader(current,cs.full_color,unif,3);
@@ -201,6 +211,7 @@ namespace Argon {
                     api.set_cull_face(current->cull_face);
                     api.pre_draw();
                     api.draw_vertex_array(current->vertex_array, current->end_vertex,current->vertex_array->draw_type);
+                    api.post_draw();
                 }
                 ++it;
             }
@@ -212,11 +223,21 @@ namespace Argon {
                     int render_flags=current->render_flags&current->material->render_flags;
                     ShaderData& cs = get_shader_data(current->material->shader);
                     api.set_render_flags(render_flags&(~kRenderDepthMask));
+                    for(auto i : current->uniform.textures) {
+                        std::cout << "Uniform texture: ";
+                        std::cout << i.first << " size: " << i.second.size() << std::endl;
+                    }
+                    for(auto i : current->material->uniform.textures) {
+                        std::cout << "Uniform material texture: ";
+                        std::cout << i.first << " size: " << i.second.size() << std::endl;
+                    }
                     Uniforms* unif[]={&(current->uniform),&(current->material->uniform),&renderer_uniforms};
                     api.set_shader(current,cs.full_color,unif,3);
                     api.set_blend(current->material->blend);
                     api.set_cull_face(current->cull_face);
+                    api.pre_draw();
                     api.draw_vertex_array(current->vertex_array, current->end_vertex,current->vertex_array->draw_type);
+                    api.post_draw();
                 }
                 ++it;
             }
@@ -229,6 +250,14 @@ namespace Argon {
                     int render_flags=current->render_flags&current->material->render_flags;
                     ShaderData& cs = get_shader_data(current->material->shader);
                     api.set_render_flags(render_flags&~(kRenderDepthMask|kRenderDepthTest));
+                    for(auto i : current->uniform.textures) {
+                        std::cout << "Uniform texture: ";
+                        std::cout << i.first << " size: " << i.second.size() << std::endl;
+                    }
+                    for(auto i : current->material->uniform.textures) {
+                        std::cout << "Uniform material texture: ";
+                        std::cout << i.first << " size: " << i.second.size() << std::endl;
+                    }
                     Uniforms* unif[]={&(current->uniform),&(current->material->uniform),&renderer_uniforms};
                     api.set_shader(current,cs.full_color,unif,3);
                     api.set_blend(current->material->blend);

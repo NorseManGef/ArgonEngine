@@ -350,7 +350,7 @@ class Vulkan:public RenderAPI {
                    _current_shader != VK_NULL_HANDLE;
         }
 
-        void update_desc_sets(shader_data& shader, VkBuffer uniform_buffer, VkBuffer storage_buffer, uint32_t set);
+        void update_desc_sets(shader_data& shader);
         VkPipelineVertexInputStateCreateInfo create_vertex_input_info();
         VkPipelineInputAssemblyStateCreateInfo create_input_assembly_info();
         VkPipelineViewportStateCreateInfo create_viewport_info();
@@ -840,6 +840,9 @@ class Vulkan:public RenderAPI {
         std::vector<VkDescriptorPoolSize> _desc_pool_sizes;
         std::vector<std::vector<SpvReflectDescriptorBinding*>> _reflected_sets;
 
+        Buffer uniform_buffer;
+        Buffer storage_buffer;
+
         VkDevice _device = VK_NULL_HANDLE;
 
         size_t _last_frame = 0;
@@ -862,6 +865,8 @@ class Vulkan:public RenderAPI {
 
                 if(pipeline_layout!=VK_NULL_HANDLE)
                     vkDestroyPipelineLayout(_device, pipeline_layout, nullptr);
+                uniform_buffer.clean();
+                storage_buffer.clean();
                 desc_pool = VK_NULL_HANDLE;
                 texture_bindings.clear();
                 attribs.clear();
@@ -877,7 +882,26 @@ class Vulkan:public RenderAPI {
         shader_data(const shader_data&) = delete;
         shader_data() = default;
         shader_data(shader_data&& other) {
-            //TODO: Make this exist    
+            stages = std::move(other.stages);
+            desc_sets = std::move(other.desc_sets);
+            desc_set_layouts = std::move(other.desc_set_layouts);
+            pipeline_layout = other.pipeline_layout; other.pipeline_layout = VK_NULL_HANDLE;
+            desc_pool = other.desc_pool; other.desc_pool = VK_NULL_HANDLE;
+            reflection_modules = std::move(reflection_modules);
+            reflection_initialized = other.reflection_initialized; other.reflection_initialized = false;
+            texture_bindings = std::move(other.texture_bindings);
+            attribs = std::move(other.attribs);
+
+            _layout_bindings_set = std::move(other._layout_bindings_set);
+            _desc_pool_sizes = std::move(other._desc_pool_sizes);
+            _reflected_sets = std::move(other._reflected_sets);
+
+            uniform_buffer = std::move(other.uniform_buffer);
+            storage_buffer = std::move(other.storage_buffer);
+
+            _device = other._device; other._device = VK_NULL_HANDLE;
+
+            _last_frame = other._last_frame; other._last_frame = 0;
         }
     };
 
@@ -901,14 +925,11 @@ class Vulkan:public RenderAPI {
     RenderPass* _render_pass;
     Synchronization* _sync;
     size_t _current_frame = 0; // 0..MAX_FRAMES_IN_FLIGHT-1
+    size_t _previous_frame = MAX_FRAMES_IN_FLIGHT-1; // 0..MAX_FRAMES_IN_FLIGHT-1
     uint32_t _image_index = 0;
 
     VkImageView _depth_view;
     VkImage _depth_image;
-
-    Buffer uniform_buffers[MAX_FRAMES_IN_FLIGHT];
-
-    Buffer storage_buffer;
 
     Required_Pipeline_State state;
 
@@ -933,15 +954,18 @@ class Vulkan:public RenderAPI {
                                           uint32_t set, uint32_t binding, 
                                           uint32_t block_size, uint32_t offset, StringIntern name,
                                           bool is_int = false) {
+        PLOGI << "Uploading Uniform Data Piece, _current_frame: " << _current_frame;
         auto it = uniform_piece.find(name);
 
         if(it == uniform_piece.end() || it->second.empty())return false;
 
-        auto& buffer = uniform_buffers[_current_frame];
+        auto& buffer = current_shader->uniform_buffer;
 
         if(buffer._buffer == VK_NULL_HANDLE) {
             buffer = Buffer::create_dynamic_uniform_buffer(_device->_device, _device->_physical_device, DEFAULT_BUFFER_SIZE);
         } 
+
+        buffer._buffer_fence = _sync->_frame_sync_objects[_current_frame].in_flight_fence;
 
         uint64_t key = uniform_binding_key(set, binding);
 
@@ -1058,6 +1082,8 @@ class Vulkan:public RenderAPI {
         uint64_t key = uniform_binding_key(set, binding);
 
         if(it == storage_piece.end() || it->second.empty())return false;
+
+        Buffer& storage_buffer = current_shader->storage_buffer;
 
         if(storage_buffer._buffer == VK_NULL_HANDLE) {
             storage_buffer = Buffer::create_dynamic_storage_buffer(_device->_device,

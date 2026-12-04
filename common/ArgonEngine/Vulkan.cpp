@@ -695,13 +695,9 @@ void Vulkan::Pipeline::create_graphics_pipeline() {
         PLOGF << "Vulkan: Failed to create graphics pipeline";
         terminate_engine();
     }
-
-    for(auto& stage : _current_shader->stages) {
-        vkDestroyShaderModule(_device, stage.module, nullptr);
-    }
 }
 
-void Vulkan::Pipeline::update_desc_sets(shader_data& shader, VkBuffer uniform_buffer, VkBuffer storage_buffer, uint32_t set) {
+void Vulkan::Pipeline::update_desc_sets(shader_data& shader) {
     std::vector<VkWriteDescriptorSet> descriptor_writes;
     descriptor_writes.reserve(shader.desc_sets.size());
     IF_PLOG(plog::debug) {
@@ -801,7 +797,7 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader, VkBuffer uniform_bu
                 case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
                 case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:
                     bufferInfos.push_back({
-                        .buffer = storage_buffer,
+                        .buffer = shader.storage_buffer._buffer,
                         .offset = shader._reflected_sets[i][x]->block.offset,
                         .range = shader._reflected_sets[i][x]->block.size,
                     });
@@ -812,7 +808,7 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader, VkBuffer uniform_bu
                 case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
                 case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
                     bufferInfos.push_back({
-                        .buffer = uniform_buffer,
+                        .buffer = shader.uniform_buffer._buffer,
                         .offset = shader._reflected_sets[i][x]->block.offset,
                         .range = shader._reflected_sets[i][x]->block.size,
                     }); 
@@ -1921,6 +1917,7 @@ void Vulkan::Buffer::resize_dynamic_buffer(Buffer* dynamic_buffer, VkDeviceSize 
 
     dynamic_buffer->copy_to(dynamic_buffer->_device, command_pool, graphics_queue, new_buffer, dynamic_buffer->_size);
 
+    PLOGF << "RESIZING DYNAMIC BUFFER";
     dynamic_buffer->clean();
     new_buffer._current_uniform_offsets = std::move(dynamic_buffer->_current_uniform_offsets);
     new_buffer._current_uniform_buffer = dynamic_buffer->_current_uniform_buffer;
@@ -1961,7 +1958,12 @@ void Vulkan::Buffer::clean() {
         if(_buffer != VK_NULL_HANDLE) {
             if(_buffer_fence != VK_NULL_HANDLE) {
                 PLOGV << "Waiting for fence before destroying buffer";
+                VkResult result = vkGetFenceStatus(_device, _buffer_fence);
+                if(result == VK_SUCCESS)PLOGI << "Fence is signaled";
+                if(result == VK_NOT_READY)PLOGI << "Fence is not signaled";
                 vkWaitForFences(_device, 1, &_buffer_fence, VK_TRUE, FENCE_TIMEOUT_10_FPS);
+            } else {
+                PLOGF << "DESTROYING BUFFER WITHOUT WAITING FOR FENCE";
             }
             vkDestroyBuffer(_device, _buffer, nullptr);
             _buffer = VK_NULL_HANDLE;
@@ -3043,6 +3045,7 @@ void Vulkan::recreate_depth_image() {
 }
 
 void Vulkan::begin_frame() {
+    PLOGV << "BEGINNING FRAME!!!!!";
     if(!_sync->wait_for_frame(_current_frame)){
         PLOGW << "Vulkan: Failed to wait for frame";
         return;
@@ -3058,10 +3061,10 @@ void Vulkan::begin_frame() {
 
     ensure_recording();
     _sync->reset_frame_fence(_current_frame);
-    uniform_buffers[_current_frame]._current_uniform_buffer = 0;
 }
 
 void Vulkan::end_frame() {
+    PLOGV << "ENDING FRAME!!!!!!!";
     std::vector<VkSemaphore> wait_semaphores = {_sync->_frame_sync_objects[_current_frame].image_available_semaphore};
     std::vector<VkPipelineStageFlags> wait_stages = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
     std::vector<VkSemaphore> signal_semaphores = {_sync->_frame_sync_objects[_current_frame].render_finished_semaphore};
@@ -3084,6 +3087,7 @@ void Vulkan::end_frame() {
     }
 
     _current_frame = (_current_frame + 1) % MAX_FRAMES_IN_FLIGHT;
+    _previous_frame = (_current_frame + MAX_FRAMES_IN_FLIGHT -1) % MAX_FRAMES_IN_FLIGHT;
 }
 
 void Vulkan::RealTexFormat::set_format(int flag) {
@@ -3167,6 +3171,7 @@ void Vulkan::clean() {
 ///////////////////////////////////////
 
 void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert, int draw_mode) {
+    PLOGI << "Drawing vertex array";
     if(!array)return;
 
     auto it = vertex_arrays.find(array);
@@ -3209,9 +3214,9 @@ void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert,
                         current_shader->_reflected_sets[set][binding]->set, 
                         current_shader->_reflected_sets[set][binding]->binding
                     );
-                    auto offset = uniform_buffers[_current_frame]._current_uniform_offsets.find(key);
+                    auto offset = current_shader->uniform_buffer._current_uniform_offsets.find(key);
 
-                    if(offset==uniform_buffers[_current_frame]._current_uniform_offsets.end()) {
+                    if(offset==current_shader->uniform_buffer._current_uniform_offsets.end()) {
                         PLOGF << "Vulkan: dynamic offset for descriptor: " << 
                             current_shader->_reflected_sets[set][binding]->name << " unknown";
                         terminate_engine();
@@ -3227,9 +3232,9 @@ void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert,
                         current_shader->_reflected_sets[set][binding]->set, 
                         current_shader->_reflected_sets[set][binding]->binding
                     );
-                    auto offset = storage_buffer._current_uniform_offsets.find(key);
+                    auto offset = current_shader->storage_buffer._current_uniform_offsets.find(key);
                     
-                    if(offset==storage_buffer._current_uniform_offsets.end()) {
+                    if(offset==current_shader->storage_buffer._current_uniform_offsets.end()) {
                         PLOGF << "Vulkan: dynamic offset for descriptor: " << 
                             current_shader->_reflected_sets[set][binding]->name << " unknown";
                         terminate_engine();
@@ -3248,9 +3253,7 @@ void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert,
 
     _command_pool->bind_pipeline(current_cmd_buffer, pipe._pipeline);
     _command_pool->set_primitive_topology(current_cmd_buffer, topology);
-    for(int set = 0; set < current_shader->_reflected_sets.size(); ++set) {
-        pipe.update_desc_sets(*current_shader, uniform_buffers[_current_frame]._buffer, storage_buffer._buffer, set);
-    }
+    pipe.update_desc_sets(*current_shader);
     _command_pool->bind_desc_sets(current_cmd_buffer, pipe._current_shader->pipeline_layout,
                                   0, pipe._current_shader->desc_sets, dynamic_offsets);
     _command_pool->bind_vertex_buffers(current_cmd_buffer, 0, {vert_d.vert_buffer._buffer}, {0});
@@ -3365,7 +3368,8 @@ void Vulkan::set_viewport(int x, int y, int w, int h) {
 }
 
 void Vulkan::set_uniforms(Uniforms** all_uniforms, int size) {
-    auto& buffer = uniform_buffers[_current_frame];
+    PLOGI << "setting uniforms";
+    auto& buffer = current_shader->uniform_buffer;
 
     buffer._current_uniform_offsets.clear();
     buffer._buffer_fence = _sync->_frame_sync_objects[_current_frame].in_flight_fence;
@@ -3383,14 +3387,12 @@ void Vulkan::set_uniforms(Uniforms** all_uniforms, int size) {
                set[i]->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
                 bool has_value = false;
                 for(int x = 0; x < size; ++x) {
-                    for(auto temp_it : all_uniforms[x]->textures) {
-                        PLOGI << temp_it.first;
-                    }
                     auto it2 = all_uniforms[x]->textures.find(set[i]->name);
                     if(it2 != all_uniforms[x]->textures.end()) {
                         has_value = true;
                         for(int s = 0; s < std::min(set[i]->count,
                                                     static_cast<uint32_t>(it2->second.size())); ++s) {
+                            PLOGI << "Caching texture: " << it2->first << " index: " << s << " of " << std::min(set[i]->count, static_cast<uint32_t>(it2->second.size())-1);
                             cache_texture(it2->second[s]);
                             current_shader->texture_bindings[
                                 uniform_binding_key(set[i]->set, set[i]->binding)
@@ -3435,6 +3437,7 @@ void Vulkan::set_shader(Argon::Renderable* state, VirtualResource& shader, Unifo
         return; //avoid giving the pipeline an empty shader array
     }
     current_shader=&s;
+    current_shader->uniform_buffer._current_uniform_buffer = 0;
 
     set_uniforms(uniforms, size);
     Vulkan::state._current_shader = current_shader;
@@ -4290,6 +4293,7 @@ void Vulkan::clear(bool color, bool depth, bool stencil) {
 }
 
 void Vulkan::cache_texture(VirtualResource tex) {
+    PLOGI << "caching texture";
     VirtualResourceImage* image = tex.get_data<VirtualResourceImage*>();
     if(image){
         RealTexFormat format;
