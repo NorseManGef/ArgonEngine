@@ -63,8 +63,6 @@ layout(set = 1, binding = 0) uniform sampler2D textureSampler;
 layout(set = 1, binding = 1, std140) uniform Material
 {
     vec4 color;
-    float smoothness;
-    float metalness;
 } material;
 
 layout(location = 0) in mediump vec2 texVarying;
