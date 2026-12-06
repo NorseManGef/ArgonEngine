@@ -840,6 +840,8 @@ class Vulkan:public RenderAPI {
         std::vector<std::unique_ptr<SpvReflectShaderModule>> reflection_modules;
         bool reflection_initialized = false;
         std::map<uint64_t, std::vector<std::shared_ptr<TexturePrim>>> texture_bindings;
+        std::vector<std::vector<std::shared_ptr<TexturePrim>>> _old_texture_bindings;
+        std::vector<std::vector<std::shared_ptr<TexturePrim>>> _textures_to_be_deleted;
         std::map<StringIntern, uint32_t> attribs;
 
         std::vector<std::vector<VkDescriptorSetLayoutBinding>> _layout_bindings_set;
@@ -906,6 +908,7 @@ class Vulkan:public RenderAPI {
                 uniform_buffer.clean();
                 storage_buffer.clean();
                 texture_bindings.clear();
+                _old_texture_bindings.clear();
                 attribs.clear();
                 _device = VK_NULL_HANDLE;
             }
@@ -961,7 +964,6 @@ class Vulkan:public RenderAPI {
     RenderPass* _render_pass;
     Synchronization* _sync;
     size_t _current_frame = 0; // 0..MAX_FRAMES_IN_FLIGHT-1
-    size_t _previous_frame = MAX_FRAMES_IN_FLIGHT-1; // 0..MAX_FRAMES_IN_FLIGHT-1
     uint32_t _image_index = 0;
 
     VkImageView _depth_view;

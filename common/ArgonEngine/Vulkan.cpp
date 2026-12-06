@@ -3052,6 +3052,10 @@ void Vulkan::begin_frame() {
         PLOGW << "Vulkan: Failed to wait for frame";
         return;
     }
+    for(auto& s : shaders) {
+        s.second._textures_to_be_deleted.clear();
+        s.second._textures_to_be_deleted = std::move(s.second._old_texture_bindings);
+    }
     _image_index = acquire_next_image();
 
     if(_render_pass->_extent.width != _device->_extent.width ||
@@ -3089,7 +3093,6 @@ void Vulkan::end_frame() {
     }
 
     _current_frame = (_current_frame + 1) % MAX_FRAMES_IN_FLIGHT;
-    _previous_frame = (_current_frame + MAX_FRAMES_IN_FLIGHT -1) % MAX_FRAMES_IN_FLIGHT;
 }
 
 void Vulkan::RealTexFormat::set_format(int flag) {
@@ -3410,11 +3413,10 @@ void Vulkan::set_uniforms(Uniforms** all_uniforms, int size) {
                         for(int s = 0; s < std::min(set[i]->count,
                                                     static_cast<uint32_t>(it2->second.size())); ++s) {
                             PLOGI << "Caching texture: " << it2->first << " index: " << s << " of " << std::min(set[i]->count, static_cast<uint32_t>(it2->second.size())-1);
-                            current_shader->texture_bindings[uniform_binding_key(set[i]->set, set[i]->binding)].clear();
+                            uint64_t key = uniform_binding_key(set[i]->set, set[i]->binding);
+                            current_shader->_old_texture_bindings.push_back(std::move(current_shader->texture_bindings[key]));
                             cache_texture(it2->second[s]);
-                            current_shader->texture_bindings[
-                                uniform_binding_key(set[i]->set, set[i]->binding)
-                            ].push_back(textures[it2->second[s]]);
+                            current_shader->texture_bindings[key].push_back(textures[it2->second[s]]);
                         }
                         break;
                     }
