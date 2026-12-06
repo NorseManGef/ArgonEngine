@@ -698,10 +698,14 @@ void Vulkan::Pipeline::create_graphics_pipeline() {
 }
 
 void Vulkan::Pipeline::update_desc_sets(shader_data& shader) {
+    PLOGI << "Updating desc sets";
+
+    std::unique_ptr<std::vector<VkDescriptorSet>>& desc_sets = shader.get_desc_sets();
+
     std::vector<VkWriteDescriptorSet> descriptor_writes;
-    descriptor_writes.reserve(shader.desc_sets.size());
+    descriptor_writes.reserve(desc_sets->size());
     IF_PLOG(plog::debug) {
-        if(shader._reflected_sets.size() != shader.desc_sets.size()) {
+        if(shader._reflected_sets.size() != desc_sets->size()) {
             PLOGF << "Vulkan: Reflected sets does not match the size of desc sets";
             terminate_engine();
         }
@@ -739,7 +743,7 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader) {
             VkWriteDescriptorSet write = {
                 .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                 .pNext = nullptr,
-                .dstSet = shader.desc_sets[i],
+                .dstSet = desc_sets->at(i),
                 .dstBinding = shader._reflected_sets[i][x]->binding,
                 .dstArrayElement = 0,
                 .descriptorCount = 0,
@@ -824,6 +828,7 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader) {
     }
 
     vkUpdateDescriptorSets(_device, descriptor_writes.size(), descriptor_writes.data(), 0, nullptr);
+    PLOGI << "Updated desc sets";
 }
 
 VkPipelineVertexInputStateCreateInfo Vulkan::Pipeline::create_vertex_input_info() {
@@ -1957,13 +1962,10 @@ void Vulkan::Buffer::clean() {
         
         if(_buffer != VK_NULL_HANDLE) {
             if(_buffer_fence != VK_NULL_HANDLE) {
-                PLOGV << "Waiting for fence before destroying buffer";
                 VkResult result = vkGetFenceStatus(_device, _buffer_fence);
                 if(result == VK_SUCCESS)PLOGI << "Fence is signaled";
                 if(result == VK_NOT_READY)PLOGI << "Fence is not signaled";
                 vkWaitForFences(_device, 1, &_buffer_fence, VK_TRUE, FENCE_TIMEOUT_10_FPS);
-            } else {
-                PLOGF << "DESTROYING BUFFER WITHOUT WAITING FOR FENCE";
             }
             vkDestroyBuffer(_device, _buffer, nullptr);
             _buffer = VK_NULL_HANDLE;
@@ -3254,8 +3256,15 @@ void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert,
     _command_pool->bind_pipeline(current_cmd_buffer, pipe._pipeline);
     _command_pool->set_primitive_topology(current_cmd_buffer, topology);
     pipe.update_desc_sets(*current_shader);
+
+    auto& desc_sets = pipe._current_shader->desc_sets_map[pipe._current_shader->object_address].sets;
+
+    if(desc_sets->empty()) {
+        PLOGW << "Vulkan: Pipeline descriptor sets are empty";
+    }
+
     _command_pool->bind_desc_sets(current_cmd_buffer, pipe._current_shader->pipeline_layout,
-                                  0, pipe._current_shader->desc_sets, dynamic_offsets);
+                                  0, *desc_sets.get(), dynamic_offsets);
     _command_pool->bind_vertex_buffers(current_cmd_buffer, 0, {vert_d.vert_buffer._buffer}, {0});
     _command_pool->bind_index_buffer(current_cmd_buffer, vert_d.index_buffer._buffer, 0, VK_INDEX_TYPE_UINT16);
 
@@ -3288,6 +3297,14 @@ void Vulkan::update_resources() {
     std::map<VirtualResource, shader_data>::iterator it3 = shaders.begin();
     while(it3!=shaders.end()){
         it3->second._last_frame++;
+        for(auto& i : it3->second.desc_sets_map) {
+            i.second._last_frame++;
+            if(i.second._last_frame > 30) {
+                vkFreeDescriptorSets(_device->_device, i.second.pool, 
+                                     static_cast<uint32_t>(i.second.sets->size()),
+                                     i.second.sets->data());
+            }
+        }
         if(it3->second._last_frame>300){
             for(auto i : it3->second.stages) {
                 vkDestroyShaderModule(_device->_device,
@@ -3441,6 +3458,7 @@ void Vulkan::set_shader(Argon::Renderable* state, VirtualResource& shader, Unifo
 
     set_uniforms(uniforms, size);
     Vulkan::state._current_shader = current_shader;
+    s.object_address = (uint64_t)state;
 }
 
 void Vulkan::make_shader(VirtualResource& shader) {
@@ -3479,15 +3497,6 @@ void Vulkan::make_shader(VirtualResource& shader) {
         });
     }
 
-    VkDescriptorPoolCreateInfo poolInfo {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-        .maxSets = static_cast<uint32_t>(s._layout_bindings_set.size()),
-        .poolSizeCount = static_cast<uint32_t>(s._desc_pool_sizes.size()),
-        .pPoolSizes = s._desc_pool_sizes.data(),
-    };
-
-    vkCreateDescriptorPool(_device->_device, &poolInfo, nullptr, &s.desc_pool);
     
     for(int i = 0; i < s._layout_bindings_set.size(); ++i) {
         VkDescriptorSetLayoutCreateInfo layout_info = {
@@ -3504,16 +3513,6 @@ void Vulkan::make_shader(VirtualResource& shader) {
         } 
         s.desc_set_layouts.push_back(layout);
     } 
-
-    VkDescriptorSetAllocateInfo setAllocInfo {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-        .descriptorPool = s.desc_pool,
-        .descriptorSetCount = static_cast<uint32_t>(s.desc_set_layouts.size()),
-        .pSetLayouts = s.desc_set_layouts.data(),
-    };
-
-    s.desc_sets.resize(setAllocInfo.descriptorSetCount);
-    vkAllocateDescriptorSets(_device->_device, &setAllocInfo, s.desc_sets.data());
 
     VkPipelineLayoutCreateInfo pipe_layout_info {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,

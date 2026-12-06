@@ -13,6 +13,7 @@
 #include "Hardware.h"
 #include "vulkan/vulkan_core.h"
 #include <cstdint>
+#include <memory>
 #include <type_traits>
 #include <vulkan/vulkan.h>
 #include <plog/Log.h>
@@ -824,13 +825,18 @@ class Vulkan:public RenderAPI {
         VkShaderStageFlagBits stage = VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM;
     };
 
+    struct desc_set_cache {
+        std::unique_ptr<std::vector<VkDescriptorSet>> sets = std::make_unique<std::vector<VkDescriptorSet>>();
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        uint32_t _last_frame = 0;
+    };
+
     struct shader_data {
         std::vector<shader_stage> stages;
 
-        std::vector<VkDescriptorSet> desc_sets;
+        std::unordered_map<uint64_t, desc_set_cache> desc_sets_map;
         std::vector<VkDescriptorSetLayout> desc_set_layouts;
         VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
-        VkDescriptorPool desc_pool = VK_NULL_HANDLE;
         std::vector<std::unique_ptr<SpvReflectShaderModule>> reflection_modules;
         bool reflection_initialized = false;
         std::map<uint64_t, std::vector<std::shared_ptr<TexturePrim>>> texture_bindings;
@@ -843,9 +849,42 @@ class Vulkan:public RenderAPI {
         Buffer uniform_buffer;
         Buffer storage_buffer;
 
+        uint64_t object_address = 0;
+
         VkDevice _device = VK_NULL_HANDLE;
 
         size_t _last_frame = 0;
+
+        void allocate_new_desc_sets(desc_set_cache& cache) {
+            VkDescriptorPoolCreateInfo poolInfo {
+                .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+                .maxSets = static_cast<uint32_t>(_layout_bindings_set.size()),
+                .poolSizeCount = static_cast<uint32_t>(_desc_pool_sizes.size()),
+                .pPoolSizes = _desc_pool_sizes.data(),
+            };
+
+            vkCreateDescriptorPool(_device, &poolInfo, nullptr, &cache.pool);
+            VkDescriptorSetAllocateInfo setAllocInfo {
+                .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                .descriptorPool = cache.pool,
+                .descriptorSetCount = static_cast<uint32_t>(desc_set_layouts.size()),
+                .pSetLayouts = desc_set_layouts.data(),
+            };
+
+            cache.sets->resize(setAllocInfo.descriptorSetCount);
+            vkAllocateDescriptorSets(_device, &setAllocInfo, cache.sets->data());
+        }
+
+        std::unique_ptr<std::vector<VkDescriptorSet>>& get_desc_sets() {
+            auto& desc_cache = desc_sets_map[object_address];
+            if(desc_cache.pool == VK_NULL_HANDLE || desc_cache.sets->empty()) {
+                allocate_new_desc_sets(desc_cache);
+            }
+
+            desc_cache._last_frame = 0;
+            return desc_cache.sets;
+        }
 
         ~shader_data() {
             if(_device != VK_NULL_HANDLE) {
@@ -857,17 +896,15 @@ class Vulkan:public RenderAPI {
                     vkDestroyDescriptorSetLayout(_device, desc_layout, nullptr);
                 }
                 desc_set_layouts.clear();
-                if(!desc_sets.empty()) {
-                    vkFreeDescriptorSets(_device, desc_pool, desc_sets.size(), desc_sets.data());
-                    desc_sets.clear();
+                for(auto& i : desc_sets_map) {
+                    vkDestroyDescriptorPool(_device, i.second.pool, nullptr);
                 }
-                vkDestroyDescriptorPool(_device, desc_pool, nullptr);
+                desc_sets_map.clear(); // desc sets are implicitly freed by the destruction of the relevant descriptor pool;
 
                 if(pipeline_layout!=VK_NULL_HANDLE)
                     vkDestroyPipelineLayout(_device, pipeline_layout, nullptr);
                 uniform_buffer.clean();
                 storage_buffer.clean();
-                desc_pool = VK_NULL_HANDLE;
                 texture_bindings.clear();
                 attribs.clear();
                 _device = VK_NULL_HANDLE;
@@ -883,10 +920,9 @@ class Vulkan:public RenderAPI {
         shader_data() = default;
         shader_data(shader_data&& other) {
             stages = std::move(other.stages);
-            desc_sets = std::move(other.desc_sets);
+            desc_sets_map = std::move(other.desc_sets_map);
             desc_set_layouts = std::move(other.desc_set_layouts);
             pipeline_layout = other.pipeline_layout; other.pipeline_layout = VK_NULL_HANDLE;
-            desc_pool = other.desc_pool; other.desc_pool = VK_NULL_HANDLE;
             reflection_modules = std::move(reflection_modules);
             reflection_initialized = other.reflection_initialized; other.reflection_initialized = false;
             texture_bindings = std::move(other.texture_bindings);
@@ -954,7 +990,6 @@ class Vulkan:public RenderAPI {
                                           uint32_t set, uint32_t binding, 
                                           uint32_t block_size, uint32_t offset, StringIntern name,
                                           bool is_int = false) {
-        PLOGI << "Uploading Uniform Data Piece, _current_frame: " << _current_frame;
         auto it = uniform_piece.find(name);
 
         if(it == uniform_piece.end() || it->second.empty())return false;
