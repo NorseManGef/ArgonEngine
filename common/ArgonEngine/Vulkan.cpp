@@ -3410,6 +3410,7 @@ void Vulkan::set_uniforms(Uniforms** all_uniforms, int size) {
                         for(int s = 0; s < std::min(set[i]->count,
                                                     static_cast<uint32_t>(it2->second.size())); ++s) {
                             PLOGI << "Caching texture: " << it2->first << " index: " << s << " of " << std::min(set[i]->count, static_cast<uint32_t>(it2->second.size())-1);
+                            current_shader->texture_bindings[uniform_binding_key(set[i]->set, set[i]->binding)].clear();
                             cache_texture(it2->second[s]);
                             current_shader->texture_bindings[
                                 uniform_binding_key(set[i]->set, set[i]->binding)
