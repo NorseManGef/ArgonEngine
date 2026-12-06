@@ -50,7 +50,7 @@ namespace Argon{
         ///Set the uniforms for the shader being rendered. This is wiped after each shader change.
         virtual void set_uniforms(Uniforms ** uniforms, int size)=0;
         ///Set the shader to use when rendering
-        virtual void set_shader(Renderable*,VirtualResource& x,Uniforms** uniforms, int size)=0;
+        virtual void set_shader(Renderable* state,VirtualResource& x,Uniforms** uniforms, int size)=0;
         ///Bind the FBO for render textures.
         virtual void bind_render_framebuffer(){}
         ///Bind the default window framebuffer.

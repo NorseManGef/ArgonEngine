@@ -3,6 +3,7 @@
 
 #ifndef ArgonEngineApp_ForwardRender_h
 #define ArgonEngineApp_ForwardRender_h
+#include "ArgonEngine/ArgonInit.h"
 #include "ArgonEngine/VirtualResource.h"
 #include <ArgonEngine/RenderSystem.h>
 #include <vector>
@@ -262,11 +263,12 @@ namespace Argon {
                     api.set_shader(current,cs.full_color,unif,3);
                     api.set_blend(current->material->blend);
                     api.set_cull_face(current->cull_face);
+                    api.pre_draw();
                     api.draw_vertex_array(current->vertex_array, current->end_vertex,current->vertex_array->draw_type);
+                    api.post_draw();
                 }
                 ++it;
             }
-            api.post_draw();
             api.set_render_flags(kRenderDefault);
             api.bind_default_framebuffer();
             api.set_viewport(0,0,viewport[0],viewport[1]);
