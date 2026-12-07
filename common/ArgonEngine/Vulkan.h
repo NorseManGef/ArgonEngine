@@ -163,6 +163,7 @@ class Vulkan:public RenderAPI {
         }
 
         void recreate_swapchain(VkSurfaceKHR surface, uint32_t width, uint32_t height) {
+            PLOGV << "Recreating swapchain";
             vkDeviceWaitIdle(_device);
             clean_swapchain();
             create_swap_chain(surface, width, height);
@@ -674,15 +675,15 @@ class Vulkan:public RenderAPI {
     struct Synchronization {
         struct FrameSyncObjects {
             VkSemaphore image_available_semaphore;
-            VkSemaphore render_finished_semaphore;
             VkFence in_flight_fence;
 
             FrameSyncObjects():
                 image_available_semaphore(VK_NULL_HANDLE),
-                render_finished_semaphore(VK_NULL_HANDLE),
                 in_flight_fence(VK_NULL_HANDLE)
             {}
         };
+
+        std::vector<VkSemaphore> render_finished_semaphores;
 
         VkDevice _device;
         std::vector<FrameSyncObjects> _frame_sync_objects;
@@ -690,7 +691,7 @@ class Vulkan:public RenderAPI {
         std::vector<VkSemaphore> _semaphores;
         std::vector<VkFence> _fences;
 
-        void create_sync(VkDevice device, uint32_t max_frames_in_flight = MAX_FRAMES_IN_FLIGHT);
+        void create_sync(VkDevice device, size_t swapchain_image_count, uint32_t max_frames_in_flight = MAX_FRAMES_IN_FLIGHT);
 
         bool wait_for_frame(uint32_t frame_index, uint64_t timeout = UINT64_MAX);
         void reset_frame_fence(uint32_t frame_index);
@@ -733,10 +734,10 @@ class Vulkan:public RenderAPI {
             _device(nullptr)
         {}
 
-        Synchronization(VkDevice device, uint32_t max_frames_in_flight = MAX_FRAMES_IN_FLIGHT):
+        Synchronization(VkDevice device, size_t swapchain_image_count, uint32_t max_frames_in_flight = MAX_FRAMES_IN_FLIGHT):
             _device(device)
         {
-            create_sync(device, max_frames_in_flight);
+            create_sync(device, swapchain_image_count, max_frames_in_flight);
         }
     };
 

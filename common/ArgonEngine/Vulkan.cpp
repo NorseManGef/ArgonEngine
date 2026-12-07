@@ -2130,7 +2130,7 @@ void Vulkan::RenderPass::clean() {
   ///////////////////////////////////////
  // SYNCRONIZAITON /////////////////////
 ///////////////////////////////////////
-void Vulkan::Synchronization::create_sync(VkDevice device, uint32_t max_frames_in_flight) {
+void Vulkan::Synchronization::create_sync(VkDevice device, size_t swapchain_image_count, uint32_t max_frames_in_flight) {
     _device = device;
     _max_frames_in_flight = max_frames_in_flight;
 
@@ -2140,11 +2140,14 @@ void Vulkan::Synchronization::create_sync(VkDevice device, uint32_t max_frames_i
         _frame_sync_objects[i].image_available_semaphore = 
             create_semaphore(device);
 
-        _frame_sync_objects[i].render_finished_semaphore = 
-            create_semaphore(device);
-
         _frame_sync_objects[i].in_flight_fence =
             create_fence(device, true);
+    }
+
+    render_finished_semaphores.resize(swapchain_image_count);
+
+    for(auto& semaphore : render_finished_semaphores) {
+        semaphore = create_semaphore(device);
     }
 }
 
@@ -2403,11 +2406,6 @@ void Vulkan::Synchronization::clean() {
             if(fs.image_available_semaphore != VK_NULL_HANDLE) {
                 vkDestroySemaphore(_device, fs.image_available_semaphore, nullptr);
                 fs.image_available_semaphore = VK_NULL_HANDLE;
-            }
-
-            if(fs.render_finished_semaphore != VK_NULL_HANDLE) {
-                vkDestroySemaphore(_device, fs.render_finished_semaphore, nullptr);
-                fs.render_finished_semaphore = VK_NULL_HANDLE;
             }
 
             if(fs.in_flight_fence != VK_NULL_HANDLE) {
@@ -2916,7 +2914,7 @@ void Vulkan::init_vulkan(std::vector<const char*>& required_extensions, SDL_Wind
     for(int i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
         _cmd_buffers[i] = _command_pool->allocate_buffer();
     }
-    _sync = new Synchronization(_device->_device);
+    _sync = new Synchronization(_device->_device, _device->_image_views.size());
 }
 
 void Vulkan::ensure_recording() {
@@ -2949,6 +2947,8 @@ uint32_t Vulkan::acquire_next_image() {
 
     if(result == VK_ERROR_OUT_OF_DATE_KHR) {
         _device->recreate_swapchain(_device->_surface, _device->_extent.width, _device->_extent.height);
+        _render_pass->destroy_framebuffers();
+        _render_pass->create_framebuffers(_device->_image_views, _depth_view, _device->_extent);
         return acquire_next_image();
     } else if(result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
         PLOGF << "Vulkan: Failed to acquire next frame";
@@ -3073,7 +3073,6 @@ void Vulkan::end_frame() {
     PLOGV << "ENDING FRAME!!!!!!!";
     std::vector<VkSemaphore> wait_semaphores = {_sync->_frame_sync_objects[_current_frame].image_available_semaphore};
     std::vector<VkPipelineStageFlags> wait_stages = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-    std::vector<VkSemaphore> signal_semaphores = {_sync->_frame_sync_objects[_current_frame].render_finished_semaphore};
 
     ensure_idle();
 
@@ -3081,12 +3080,14 @@ void Vulkan::end_frame() {
                                   {_cmd_buffers[_current_frame]},
                                   wait_semaphores,
                                   wait_stages,
-                                  signal_semaphores,
+                                  {_sync->render_finished_semaphores[_image_index]},
                                   _sync->_frame_sync_objects[_current_frame].in_flight_fence);
 
-    VkResult result = _sync->present_image(_device->_presentQ, _device->_swapchain, _image_index, signal_semaphores);
+    VkResult result = _sync->present_image(_device->_presentQ, _device->_swapchain, _image_index, {_sync->render_finished_semaphores[_image_index]});
     if(result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
         _device->recreate_swapchain(_device->_surface, _device->_extent.width, _device->_extent.height);
+        _render_pass->destroy_framebuffers();
+        _render_pass->create_framebuffers(_device->_image_views, _depth_view, _device->_extent);
     } else if (result != VK_SUCCESS) {
         PLOGF << "Vulkan: Failed to present swapchain image";
         terminate_engine();
