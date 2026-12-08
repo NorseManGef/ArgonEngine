@@ -775,13 +775,14 @@ class Vulkan:public RenderAPI {
 
         void upload_data(VkCommandBuffer buffer,
                          const void* data,
-                         VkDeviceSize size,
                          VkDeviceSize offset,
                          VkFence fence);
 
         void create_sampler(VkPhysicalDevice physical_device);
 
         void clean();
+
+        void create_fallback_tex(VkDevice _device, VkPhysicalDevice _physical_device, VkCommandBuffer cmd_buffer);
 
         TexturePrim():
             _device(VK_NULL_HANDLE),
@@ -843,6 +844,8 @@ class Vulkan:public RenderAPI {
         std::map<uint64_t, std::vector<std::shared_ptr<TexturePrim>>> texture_bindings;
         std::vector<std::vector<std::shared_ptr<TexturePrim>>> _old_texture_bindings;
         std::vector<std::vector<std::shared_ptr<TexturePrim>>> _textures_to_be_deleted;
+
+        TexturePrim* FALLBACK_TEX = VK_NULL_HANDLE;
         std::map<StringIntern, uint32_t> attribs;
 
         std::vector<std::vector<VkDescriptorSetLayoutBinding>> _layout_bindings_set;
@@ -977,6 +980,8 @@ class Vulkan:public RenderAPI {
     std::map<std::shared_ptr<VertexArray>, vert_data> vertex_arrays;
     std::map<VirtualResource, std::shared_ptr<TexturePrim>> textures;
     std::map<VirtualResource, shader_data> shaders;
+
+    TexturePrim FALLBACK_TEXTURE;
 
     void ensure_recording();
     void ensure_idle();

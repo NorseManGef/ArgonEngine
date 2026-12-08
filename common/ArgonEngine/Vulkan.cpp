@@ -765,14 +765,13 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader) {
 
                     auto tex_it= shader.texture_bindings.find(key);
                     if(tex_it == shader.texture_bindings.end() || tex_it->second.empty()) {
-                        PLOGF << "Missing texture binding:" << shader._reflected_sets[i][x]->name;
-                        continue;
+                        PLOGW << "Missing texture binding:" << shader._reflected_sets[i][x]->name;
                     }
 
                     imageInfos.emplace_back();
                     auto& info = imageInfos.back();
 
-
+                    bool looped = false;
                     for(auto tex : tex_it->second) {
                         if(type != VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE && tex->_sampler == VK_NULL_HANDLE) {
                             tex->create_sampler(_physical_device);
@@ -782,6 +781,22 @@ void Vulkan::Pipeline::update_desc_sets(shader_data& shader) {
                             .imageView = tex->_view,
                             .imageLayout = tex->_layout,
                         });
+                        looped = true;
+                    }
+                    if(!looped) {
+                        auto tex = shader.FALLBACK_TEX;
+                        if(tex == nullptr) {
+                            PLOGE << "Vulkan: Fallback texture was null";
+                        } else {
+                            if(type != VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE && tex->_sampler == VK_NULL_HANDLE) {
+                                tex->create_sampler(_physical_device);
+                            }
+                            info.push_back({
+                                .sampler = type == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE ? VK_NULL_HANDLE : tex->_sampler,
+                                .imageView = tex->_view,
+                                .imageLayout = tex->_layout,
+                            });
+                        }
                     }
                     if(shader._reflected_sets[i][x]->count != info.size()) {
                         PLOGW << "Vulkan: Supplied texture count does not match descriptor count" <<
@@ -1962,9 +1977,6 @@ void Vulkan::Buffer::clean() {
         
         if(_buffer != VK_NULL_HANDLE) {
             if(_buffer_fence != VK_NULL_HANDLE) {
-                VkResult result = vkGetFenceStatus(_device, _buffer_fence);
-                if(result == VK_SUCCESS)PLOGI << "Fence is signaled";
-                if(result == VK_NOT_READY)PLOGI << "Fence is not signaled";
                 vkWaitForFences(_device, 1, &_buffer_fence, VK_TRUE, FENCE_TIMEOUT_10_FPS);
             }
             vkDestroyBuffer(_device, _buffer, nullptr);
@@ -2637,10 +2649,11 @@ static const std::unordered_map<VkFormat, uint32_t> FORMAT_SIZES = {
 
 void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
                                       const void* data,
-                                      VkDeviceSize resource_size,
                                       VkDeviceSize offset,
                                       VkFence fence) {
-    if(!data || resource_size == 0)return;
+    if(!data){
+        return;
+    }
 
     auto format_size_it = FORMAT_SIZES.find(_format);
     
@@ -2657,13 +2670,13 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
         _image_buffer = _image_buffer.create_staging_buffer(_device, _physical_device, image_size);
     }
 
-    _image_buffer.upload_data(data, resource_size);
+    _image_buffer.upload_data(data, image_size);
 
     VkImageMemoryBarrier barrier1 {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .pNext = nullptr,
-        .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT,
+        .srcAccessMask = 0,
+        .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
         .oldLayout = _layout,
         .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .srcQueueFamilyIndex = 0,
@@ -2679,8 +2692,10 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
     };
     
     CommandPool::pipeline_barrier(buffer, {}, {}, {barrier1},
-                                  VK_PIPELINE_STAGE_TRANSFER_BIT, 
-                                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+                                  _layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                                      ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+                                      : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                  VK_PIPELINE_STAGE_TRANSFER_BIT);
 
     VkBufferImageCopy region{
         .bufferOffset = 0,
@@ -2701,8 +2716,8 @@ void Vulkan::TexturePrim::upload_data(VkCommandBuffer buffer,
     VkImageMemoryBarrier barrier2 {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .pNext = nullptr,
-        .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT,
+        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
         .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .srcQueueFamilyIndex = 0,
@@ -2773,6 +2788,13 @@ void Vulkan::TexturePrim::clean() {
         _format = VK_FORMAT_UNDEFINED;
         _layout = VK_IMAGE_LAYOUT_UNDEFINED;
     }
+}
+
+void Vulkan::TexturePrim::create_fallback_tex(VkDevice _device, VkPhysicalDevice _physical_device, VkCommandBuffer cmd_buffer) {
+    create_image(_device, _physical_device, 1, 1, {kTextureRGBA8, VK_FORMAT_R8G8B8A8_UNORM});
+    const unsigned char fallbackPixel[] = {255, 0, 255, 255};
+    upload_data(cmd_buffer, fallbackPixel, 0, VK_NULL_HANDLE);
+    create_sampler(_physical_device);
 }
 
   ///////////////////////////////////////
@@ -3066,6 +3088,9 @@ void Vulkan::begin_frame() {
     }
 
     ensure_recording();
+    if(FALLBACK_TEXTURE._image == VK_NULL_HANDLE) {
+        FALLBACK_TEXTURE.create_fallback_tex(_device->_device, _device->_physical_device, _cmd_buffers[_current_frame]);
+    }
     _sync->reset_frame_fence(_current_frame);
 }
 
@@ -3451,6 +3476,7 @@ void Vulkan::set_shader(Argon::Renderable* state, VirtualResource& shader, Unifo
     if(!state->material)return;
     shader_data &s = shaders[shader];
     s._device = _device->_device;
+    s.FALLBACK_TEX = &FALLBACK_TEXTURE;
     s._last_frame=0;
     if(s.stages.empty())make_shader(shader);
     if(s.stages.empty()) {
@@ -4317,8 +4343,7 @@ void Vulkan::cache_texture(VirtualResource tex) {
                 p->_physical_device = _device->_physical_device;
             }
             PLOGI << "Uploading image data in TexturePrim: " << &p;
-            p->upload_data(_cmd_buffers[_current_frame], image->get_image_data(),
-                          tex.size(), 0, _sync->_frame_sync_objects[_current_frame].in_flight_fence);
+            p->upload_data(_cmd_buffers[_current_frame], image->get_image_data(), 0, _sync->_frame_sync_objects[_current_frame].in_flight_fence);
             p->_update_id = image->update_id();
         }
     } else {
