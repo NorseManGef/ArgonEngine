@@ -1017,7 +1017,7 @@ VkBlendFactor Vulkan::Pipeline::blend_converter(unsigned int b) {
 
 VkPipelineColorBlendStateCreateInfo Vulkan::Pipeline::create_color_blend_info() {
     _color_blend_attachment = {
-        .blendEnable = _current_blend_enabled,
+        .blendEnable = false,//_current_blend_enabled,
         .srcColorBlendFactor = blend_converter(_current_blend>>kSrcColorOffset),
         .dstColorBlendFactor = blend_converter(_current_blend>>kDstColorOffset),
         .colorBlendOp = VK_BLEND_OP_ADD,
@@ -2044,7 +2044,7 @@ void Vulkan::RenderPass::create_render_pass(VkDevice device, VkFormat color_form
         .colorAttachmentCount = 1,
         .pColorAttachments = &color_ref,
         .pResolveAttachments = VK_NULL_HANDLE,
-        .pDepthStencilAttachment = VK_NULL_HANDLE,
+        .pDepthStencilAttachment = &depth_ref,
         .preserveAttachmentCount = 0,
         .pPreserveAttachments = VK_NULL_HANDLE,
     };
@@ -3400,11 +3400,12 @@ void Vulkan::set_render_flags(unsigned int render_flags) {
 }
 
 void Vulkan::set_clear_color(Vector4f v) {
+    PLOGI << "setting clear color to: " << v[0] << ", " << v[1] << ", " << v[2] << ", " << v[3];
     state._current_clear_value.color = {{v[0], v[1], v[2], v[3]}};
-    state._current_clear_value.depthStencil = {state._current_max_depth-state._current_min_depth, 0};
 }
 
 void Vulkan::set_viewport(int x, int y, int w, int h) {
+    PLOGI << "setting viewport to: " << x << ", " << y << ", " << w << ", " << h;
     state._current_viewport = {
         static_cast<float>(x),
         static_cast<float>(y),
@@ -4305,7 +4306,7 @@ void Vulkan::pre_draw() {
         };
         _command_pool->begin_render_pass(_cmd_buffers[_current_frame], _render_pass->_render_pass,
                                          _render_pass->framebuffers[_image_index], rect,
-                                         {state._current_clear_value, state._current_clear_value});
+                                         {state._current_clear_value});
 
     }
 }
