@@ -856,13 +856,15 @@ VkPipelineVertexInputStateCreateInfo Vulkan::Pipeline::create_vertex_input_info(
     _attribs.clear();
     _attribs.reserve(_vertex_array->attributes.size());
 
-    auto attrib_location = [&](VertexAttribPair pair)-> uint32_t {
-        for(size_t x = 0; x<_vertex_array->attributes.size(); x++) {
-            if(_vertex_array->attributes[x].attribute == pair.attribute) {
-                return x;
-            }
+    auto attrib_location = [&](const VertexAttribPair& pair) -> uint32_t {
+        auto it = _current_shader->attribs.find(pair.attribute);
+
+        if (it == _current_shader->attribs.end()) {
+            PLOGD << "Vulkan: Attribute location unknown";
+            return UINT32_MAX;
         }
-        return UINT32_MAX;
+
+        return it->second;
     };
 
     auto render_format = [](int type, int components)->VkFormat {
@@ -877,23 +879,26 @@ VkPipelineVertexInputStateCreateInfo Vulkan::Pipeline::create_vertex_input_info(
             break;
             case kRenderTypeByte:
                 switch (components) {
-                    case 1: return VK_FORMAT_R8_SINT;
-                    case 2: return VK_FORMAT_R8G8_SINT;
-                    case 4: return VK_FORMAT_R8G8B8A8_SINT;
+                    case 1: return VK_FORMAT_R8_SSCALED;
+                    case 2: return VK_FORMAT_R8G8_SSCALED;
+                    case 3: return VK_FORMAT_R8G8B8_SSCALED;
+                    case 4: return VK_FORMAT_R8G8B8A8_SSCALED;
                 }
             break;
             case kRenderTypeUByte:
                 switch (components) {
-                    case 1: return VK_FORMAT_R8_UINT;
-                    case 2: return VK_FORMAT_R8G8_UINT;
-                    case 4: return VK_FORMAT_R8G8B8A8_UINT;
+                    case 1: return VK_FORMAT_R8_USCALED;
+                    case 2: return VK_FORMAT_R8G8_USCALED;
+                    case 3: return VK_FORMAT_R8G8B8_USCALED;
+                    case 4: return VK_FORMAT_R8G8B8A8_USCALED;
                 }
             break;
             case kRenderTypeShort:
                 switch (components) {
-                    case 1: return VK_FORMAT_R16_SINT;
-                    case 2: return VK_FORMAT_R16G16_SINT;
-                    case 4: return VK_FORMAT_R16G16B16A16_SINT;
+                    case 1: return VK_FORMAT_R16_SSCALED;
+                    case 2: return VK_FORMAT_R16G16_SSCALED;
+                    case 3: return VK_FORMAT_R16G16B16_SSCALED;
+                    case 4: return VK_FORMAT_R16G16B16A16_SSCALED;
                 }
             break;
         }
@@ -902,8 +907,10 @@ VkPipelineVertexInputStateCreateInfo Vulkan::Pipeline::create_vertex_input_info(
     };
 
     for(const auto& a : _vertex_array->attributes) {
+        uint32_t location = attrib_location(a);
+        if(location==UINT32_MAX)continue;
         VkVertexInputAttributeDescription attrib{
-            .location = attrib_location(a),
+            .location = location,
             .binding = 0,
             .format = render_format(a.type, a.components),
             .offset = static_cast<uint32_t>(a.offset),
@@ -953,7 +960,7 @@ VkPipelineRasterizationStateCreateInfo Vulkan::Pipeline::create_rasterization_in
         .depthClampEnable = VK_FALSE,
         .rasterizerDiscardEnable = VK_FALSE,
         .polygonMode = VK_POLYGON_MODE_FILL,
-        .cullMode = _current_cull_mode,
+        .cullMode = VK_CULL_MODE_NONE, //_current_cull_mode,
         .frontFace = _current_front_face,
         .depthBiasEnable = VK_FALSE, //TODO: detemine if we need depth bias
         .depthBiasConstantFactor = 0.0f,
@@ -1044,8 +1051,8 @@ VkPipelineColorBlendStateCreateInfo Vulkan::Pipeline::create_color_blend_info() 
 VkPipelineDepthStencilStateCreateInfo Vulkan::Pipeline::create_depth_stencil_info() {
     VkPipelineDepthStencilStateCreateInfo depth_stencil_info{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
-        .depthTestEnable = VK_TRUE,
-        .depthWriteEnable = VK_TRUE, //needed for depthTest
+        .depthTestEnable = VK_FALSE,
+        .depthWriteEnable = VK_FALSE, //needed for depthTest
         .depthCompareOp = VK_COMPARE_OP_LESS,
         .depthBoundsTestEnable = VK_FALSE,
         .stencilTestEnable = VK_FALSE, //TODO: determine if this should be implemented
@@ -2969,8 +2976,8 @@ uint32_t Vulkan::acquire_next_image() {
 
     if(result == VK_ERROR_OUT_OF_DATE_KHR) {
         _device->recreate_swapchain(_device->_surface, _device->_extent.width, _device->_extent.height);
-        _render_pass->destroy_framebuffers();
-        _render_pass->create_framebuffers(_device->_image_views, _depth_view, _device->_extent);
+        recreate_depth_image();
+        _render_pass->recreate_framebuffers(_device->_image_views, _depth_view, _device->_extent);
         return acquire_next_image();
     } else if(result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
         PLOGF << "Vulkan: Failed to acquire next frame";
@@ -3111,8 +3118,8 @@ void Vulkan::end_frame() {
     VkResult result = _sync->present_image(_device->_presentQ, _device->_swapchain, _image_index, {_sync->render_finished_semaphores[_image_index]});
     if(result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
         _device->recreate_swapchain(_device->_surface, _device->_extent.width, _device->_extent.height);
-        _render_pass->destroy_framebuffers();
-        _render_pass->create_framebuffers(_device->_image_views, _depth_view, _device->_extent);
+        recreate_depth_image();
+        _render_pass->recreate_framebuffers(_device->_image_views, _depth_view, _device->_extent);
     } else if (result != VK_SUCCESS) {
         PLOGF << "Vulkan: Failed to present swapchain image";
         terminate_engine();
@@ -3301,6 +3308,8 @@ void Vulkan::draw_vertex_array(std::shared_ptr<VertexArray> array, int end_vert,
 
     if(index_count == 0)return;
 
+    PLOGI << "Drawing " << index_count << " indecies";
+
     _command_pool->draw_indexed(current_cmd_buffer, index_count, 1, 0, 0, 0); // Do we only draw indexed, or should we also draw()?
 }
 
@@ -3391,6 +3400,7 @@ void Vulkan::set_cull_face(int face) {
 }
 
 void Vulkan::set_depth_range(float near, float far) {
+    PLOGI << "Near: " << near << "Far: " << far;
     state._current_min_depth = near;
     state._current_max_depth = far;
 }
@@ -4306,7 +4316,7 @@ void Vulkan::pre_draw() {
         };
         _command_pool->begin_render_pass(_cmd_buffers[_current_frame], _render_pass->_render_pass,
                                          _render_pass->framebuffers[_image_index], rect,
-                                         {state._current_clear_value});
+                                         {state._current_clear_value, state._current_clear_value});
 
     }
 }
@@ -4361,7 +4371,7 @@ void Vulkan::cache_array(std::shared_ptr<VertexArray> array) {
     }
     if(d.update_id!=array->update_id){
         d.buff_size = array->vertex_count()*array->stride;
-        d.vertices = array->vertex_count()-1;
+        d.vertices = array->vertex_count();
         d.index_size = array->index_data.size()*2;
         d.update_id = array->update_id;
 
