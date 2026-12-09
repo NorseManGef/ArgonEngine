@@ -111,7 +111,13 @@ namespace Argon {
         //! An iterator to the start of the data of attribute 's'
         VertexIterator begin(const StringIntern& s);
         //! An iterator to the end of the data of attribute 's'
-        VertexIterator end(const StringIntern& s){return begin(s) + vertex_count();}
+        VertexIterator end(const StringIntern& s){
+            auto it = begin(s);
+
+            if(!it.valid())return it;
+
+            return it + vertex_count();
+        }
         //! Returns a bounding cube that holds the bound of all vertices' data for attribute 's'.
         BoundingCube get_attribute_bounds(const StringIntern & s);
         BoundingCube get_attribute_bounds(const StringIntern & s) const {return const_cast<VertexArray*>(this)->get_attribute_bounds(s);}

@@ -141,6 +141,11 @@ namespace Argon{
             operator--();
             return i;
         }
+        
+        //! Determines if the iterator is valid.
+        bool valid() const {
+            return data != nullptr && attr != nullptr;
+        }
 
         //! Adds a scalar to the vertex values.
         IterHelper add(float value){
