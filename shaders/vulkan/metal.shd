@@ -16,7 +16,7 @@ layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 
 layout(location = 0) out vec3 ambient;
-layout(location = 1) out vec3 normal;
+layout(location = 1) out vec3 normal1;
 layout(location = 2) out vec3 normal2;
 layout(location = 3) out vec4 ecPos;
 layout(location = 4) out vec4 screen_pos;
@@ -37,8 +37,8 @@ void main()
     normal2 = mat3(matrices.view_matrix * matrices.normal_matrix) *
               normal;
 
-    normal = mat3(matrices.normal_matrix) *
-             normal;
+    normal1 = mat3(matrices.normal_matrix) *
+              normal;
 
 #endif
 }
@@ -48,7 +48,7 @@ void main()
 #ifdef FRAGMENT_SHADER
 
 layout(location = 0) in vec3 ambient;
-layout(location = 1) in vec3 normal;
+layout(location = 1) in vec3 normal1;
 layout(location = 2) in vec3 normal2;
 layout(location = 3) in vec4 ecPos;
 layout(location = 4) in vec4 screen_pos;
@@ -68,7 +68,7 @@ void main()
 
     const vec4 specular_exponent = vec4(1000.0);
 
-    vec3 n = normalize(normal);
+    vec3 n = normalize(normal1);
     vec3 n2 = normalize(normal2);
     vec3 view = normalize(lighting.camera_pos.xyz - pos);
 
