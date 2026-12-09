@@ -6,11 +6,11 @@
 
 layout(location = 0) in mediump vec4 color;
 #ifdef VERTEX_SHADER
-layout(location = 1) in vec3 PositionAttribute;
+layout(location = 1) in vec3 position;
 
 void main()
 {
-    vec4 pos= matrices.matrix * vec4(PositionAttribute,1.);
+    vec4 pos= matrices.matrix * vec4(position,1.);
     gl_Position = matrices.projection_matrix*(matrices.view_matrix*pos);
 }
 #endif

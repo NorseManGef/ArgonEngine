@@ -12,8 +12,8 @@ layout(set = 1, binding = 0, std140) uniform Material
 
 #ifdef VERTEX_SHADER
 
-layout(location = 0) in vec3 PositionAttribute;
-layout(location = 1) in vec3 NormalAttribute;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
 
 layout(location = 0) out vec3 ambient;
 layout(location = 1) out vec3 normal;
@@ -23,7 +23,7 @@ layout(location = 4) out vec4 screen_pos;
 
 void main()
 {
-    ecPos = matrices.matrix * vec4(PositionAttribute, 1.0);
+    ecPos = matrices.matrix * vec4(position, 1.0);
 
     screen_pos = matrices.projection_matrix *
                  (matrices.view_matrix * ecPos);
@@ -35,10 +35,10 @@ void main()
     ambient = vec3(0.2, 0.1, 0.05) * material.color.xyz;
 
     normal2 = mat3(matrices.view_matrix * matrices.normal_matrix) *
-              NormalAttribute;
+              normal;
 
     normal = mat3(matrices.normal_matrix) *
-             NormalAttribute;
+             normal;
 
 #endif
 }
