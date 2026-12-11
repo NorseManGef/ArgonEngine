@@ -7,7 +7,7 @@
 #ifdef VERTEX_SHADER
 
 layout(location = 0) in vec4 ColorAttribute;
-layout(location = 1) in vec3 position;
+layout(location = 1) in vec3 PositionAttribute;
 layout(location = 2) in vec2 TextureCoordAttribute;
 
 layout(location = 2) out vec2 texVarying;
@@ -24,7 +24,7 @@ void main()
         matrices.projection_matrix *
         matrices.view_matrix *
         matrices.matrix *
-        vec4(position, 1.0);
+        vec4(PositionAttribute, 1.0);
 
     texVarying = TextureCoordAttribute;
     color_v = ColorAttribute * color;

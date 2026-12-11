@@ -6,7 +6,7 @@
 
 #ifdef VERTEX_SHADER
 
-layout(location = 0) in mediump vec2 position;
+layout(location = 0) in mediump vec2 PositionAttribute;
 layout(location = 1) in mediump vec2 texture_coord;
 layout(location = 2) in mediump vec4 map_location;
 
@@ -24,12 +24,12 @@ void main()
 
     vec4 v1 = m * (
         vec4(1.0, 1.0, 0.0, 1.0) +
-        vec4(position, 0.0, 0.0)
+        vec4(PositionAttribute, 0.0, 0.0)
     );
 
     vec4 v2 = m * (
         vec4(-1.0, -1.0, 0.0, 1.0) +
-        vec4(position, 0.0, 0.0)
+        vec4(PositionAttribute, 0.0, 0.0)
     );
 
     size = distance(
@@ -37,7 +37,7 @@ void main()
         v2.xyz / v2.w
     );
 
-    gl_Position = m * vec4(position, 0.0, 1.0);
+    gl_Position = m * vec4(PositionAttribute, 0.0, 1.0);
 
     if (v1.x - v2.x > 0.0)
     {

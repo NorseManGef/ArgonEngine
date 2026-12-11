@@ -6,21 +6,21 @@
 
 #ifdef VERTEX_SHADER
 
-layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 normal;
+layout(location = 0) in vec3 PositionAttribute;
+layout(location = 1) in vec3 NormalAttribute;
 
 layout(location = 0) out vec2 texVarying;
 
 void main()
 {
-    vec4 p = matrices.matrix * vec4(position, 1.0);
+    vec4 p = matrices.matrix * vec4(PositionAttribute, 1.0);
 
     gl_Position = matrices.projection_matrix * matrices.view_matrix * p;
 
 #ifndef DEPTH_ONLY
     texVarying =
         p.xy * 0.2 +
-        normal.xy * 0.4 +
+        NormalAttribute.xy * 0.4 +
         vec2(
             sin(lighting.time + p.x),
             cos(lighting.time * 0.9 + p.y)

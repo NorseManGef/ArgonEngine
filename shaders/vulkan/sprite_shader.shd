@@ -11,7 +11,7 @@ layout(set = 1, binding = 0, std140) uniform Color
     vec4 color;
 } colorData;
 
-layout(location = 0) in mediump vec2 position;
+layout(location = 0) in mediump vec2 PositionAttribute;
 layout(location = 1) in mediump vec2 texture_coord;
 
 layout(location = 0) out mediump vec2 texVarying;
@@ -22,7 +22,7 @@ void main()
         matrices.projection_matrix *
         matrices.view_matrix *
         matrices.matrix *
-        vec4(position, 0.0, 1.0);
+        vec4(PositionAttribute, 0.0, 1.0);
 
     texVarying = texture_coord;
 }

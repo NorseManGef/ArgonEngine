@@ -6,14 +6,14 @@
 
 #ifdef VERTEX_SHADER
 
-layout(location = 0) in vec2 position;
+layout(location = 0) in vec2 PositionAttribute;
 layout(location = 1) in vec2 texture_coord;
 
 layout(location = 0) out vec2 texVarying;
 
 void main()
 {
-    gl_Position = matrices.projection_matrix*matrices.view_matrix*matrices.matrix*vec4(position, 0.0, 1.0);
+    gl_Position = matrices.projection_matrix*matrices.view_matrix*matrices.matrix*vec4(PositionAttribute, 0.0, 1.0);
      texVarying = texture_coord;
 }
 #endif
